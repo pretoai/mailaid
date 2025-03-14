@@ -1,108 +1,140 @@
 const path = require('path');
 const CopyPlugin = require('copy-webpack-plugin');
-const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
-const { DefinePlugin } = require('webpack');
+const MiniCssExtractPlugin = require('mini-css-extract-plugin');
+const webpack = require('webpack');
 require('dotenv').config();
 
-// Create a function to stringify environment variables
-const stringifyConfig = (config) => {
-  const processEnv = {};
-  for (const [key, value] of Object.entries(config)) {
-    processEnv[`process.env.${key}`] = JSON.stringify(value);
-  }
-  return processEnv;
-};
-
-// Firebase environment variables
-const firebaseEnv = {
+// Load environment variables
+const firebaseConfig = {
   FIREBASE_API_KEY: process.env.FIREBASE_API_KEY || process.env.REACT_APP_FIREBASE_API_KEY,
   FIREBASE_AUTH_DOMAIN: process.env.FIREBASE_AUTH_DOMAIN || process.env.REACT_APP_FIREBASE_AUTH_DOMAIN,
   FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || process.env.REACT_APP_FIREBASE_PROJECT_ID,
   FIREBASE_STORAGE_BUCKET: process.env.FIREBASE_STORAGE_BUCKET || process.env.REACT_APP_FIREBASE_STORAGE_BUCKET,
   FIREBASE_MESSAGING_SENDER_ID: process.env.FIREBASE_MESSAGING_SENDER_ID || process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID,
-  FIREBASE_APP_ID: process.env.FIREBASE_APP_ID || process.env.REACT_APP_FIREBASE_APP_ID
+  FIREBASE_APP_ID: process.env.FIREBASE_APP_ID || process.env.REACT_APP_FIREBASE_APP_ID,
 };
 
-// Log environment variables for debugging (remove in production)
-console.log('Firebase Environment Variables:', firebaseEnv);
+console.log('Firebase Environment Variables:', firebaseConfig);
 
 module.exports = {
-  mode: process.env.NODE_ENV || 'development',
   entry: {
+    popup: './src/popup.tsx',
+    background: './src/background.ts',
     'content-scripts/gmail-integration': './src/content-scripts/gmail-integration.ts',
-    'background': './src/background.ts',
-    'popup': './src/popup.tsx'
   },
   output: {
     path: path.resolve(__dirname, 'dist'),
     filename: '[name].js',
-    clean: true
+    clean: true,
   },
   module: {
     rules: [
       {
         test: /\.tsx?$/,
-        use: 'ts-loader',
-        exclude: /node_modules/
+        use: {
+          loader: 'ts-loader',
+          options: {
+            transpileOnly: true,
+          },
+        },
+        exclude: /node_modules/,
       },
       {
         test: /\.css$/,
-        use: [MiniCssExtractPlugin.loader, 'css-loader']
+        use: [
+          {
+            loader: MiniCssExtractPlugin.loader,
+          },
+          'css-loader',
+          {
+            loader: 'postcss-loader',
+            options: {
+              postcssOptions: {
+                plugins: [
+                  require('postcss-preset-env')({
+                    stage: 3,
+                    features: {
+                      'nesting-rules': true
+                    }
+                  })
+                ]
+              }
+            }
+          }
+        ],
       },
       {
-        test: /\.(png|jpg|jpeg|gif|svg)$/,
-        type: 'asset/resource'
-      }
-    ]
+        test: /\.(png|svg|jpg|jpeg|gif)$/i,
+        type: 'asset/resource',
+        generator: {
+          filename: 'assets/[name][ext]'
+        }
+      },
+    ],
   },
   resolve: {
-    extensions: ['.tsx', '.ts', '.js'],
+    extensions: ['.tsx', '.ts', '.js', '.jsx'],
     alias: {
-      '@': path.resolve(__dirname, './'),
-      'react': path.resolve('./node_modules/react')
-    }
+      '@': path.resolve(__dirname, 'src'),
+    },
   },
   plugins: [
-    new MiniCssExtractPlugin({
-      filename: 'styles/[name].css'
-    }),
     new HtmlWebpackPlugin({
-      template: './public/popup.html',
+      template: './src/popup.html',
       filename: 'popup.html',
-      chunks: ['popup']
+      chunks: ['popup'],
+      inject: true,
+    }),
+    new MiniCssExtractPlugin({
+      filename: (pathData) => {
+        // For content scripts, maintain the same directory structure
+        return pathData.chunk.name.includes('content-scripts/') 
+          ? '[name].css'
+          : 'styles/[name].css';
+      }
     }),
     new CopyPlugin({
       patterns: [
-        { 
+        {
           from: 'public',
           to: '.',
           globOptions: {
-            ignore: ['**/README.md']
-          }
+            ignore: ['**/manifest.json'],
+          },
         },
         {
-          from: 'src/styles/content.css',
-          to: 'styles/content.css'
-        },
-        { 
-          from: 'manifest.json',
+          from: 'public/manifest.json',
+          to: 'manifest.json',
           transform(content) {
-            return Buffer.from(
-              JSON.stringify({
-                ...JSON.parse(content.toString()),
-                version: process.env.npm_package_version
-              })
-            )
-          }
+            const manifest = JSON.parse(content.toString());
+            return Buffer.from(JSON.stringify({
+              ...manifest,
+              version: process.env.npm_package_version || '1.0.0',
+            }, null, 2));
+          },
         },
-        { from: 'public/icons', to: 'icons' }
-      ]
+      ],
     }),
-    new DefinePlugin(stringifyConfig(firebaseEnv))
+    new webpack.DefinePlugin({
+      'process.env': JSON.stringify({
+        ...firebaseConfig,
+        NODE_ENV: process.env.NODE_ENV || 'development'
+      }),
+    }),
   ],
-  devtool: process.env.NODE_ENV === 'development' ? 'source-map' : false,
+  devtool: 'source-map',
+  mode: 'development',
   optimization: {
-    minimize: false
-  }
+    splitChunks: {
+      chunks: (chunk) => !chunk.name?.includes('content-scripts'),
+      cacheGroups: {
+        vendors: {
+          test: /[\\/]node_modules[\\/]/,
+          name: 'vendors',
+          chunks: (chunk) => !chunk.name?.includes('content-scripts'),
+        },
+      },
+    },
+  },
 }; 

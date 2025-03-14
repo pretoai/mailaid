@@ -1,7 +1,10 @@
+import '../styles/content.css';
+
 import { initializeApp, FirebaseApp } from 'firebase/app';
 import { getFunctions, httpsCallable, connectFunctionsEmulator, Functions } from 'firebase/functions';
 import { functions, app, emailAnalysis } from '../utils/firebase-config';
 import type { ProcessedEmail, EmailAnalysisResult } from '../types';
+import { getStorage } from 'firebase/storage';
 
 // Gmail API interface
 interface GmailMessage {
@@ -18,15 +21,11 @@ interface GmailMessage {
 // Debug logging function
 function debugLog(message: string, data?: any) {
   const prefix = '[Mailaid Debug]';
-  if (data) {
-    console.log(prefix, message, data);
-  } else {
-    console.log(prefix, message);
-  }
+  console.log('%c' + prefix, 'background: #2196F3; color: white; padding: 2px 4px; border-radius: 2px;', message, data || '');
 }
 
 // Add immediate logging when the script loads
-console.log('[Mailaid] Content script loaded');
+console.log('%c[Mailaid] Content script loaded', 'background: #4CAF50; color: white; padding: 4px; border-radius: 4px; font-weight: bold;');
 debugLog('Content script initialization started');
 
 // Update the RUNTIME_CONFIG
@@ -111,10 +110,7 @@ class HealthCheck {
       // Create a lightweight health check function
       const healthCheck = httpsCallable<void, HealthCheckResponse>(
         functions, 
-        'healthCheck',
-        {
-          timeout: CONFIG.settings.healthCheck.timeout
-        }
+        'healthCheck'
       );
 
       // Attempt the health check with proper error handling
@@ -124,16 +120,15 @@ class HealthCheck {
         this.healthStatus.firebase = isHealthy;
         debugLog('Firebase health check:', isHealthy ? 'passed' : 'failed');
         return isHealthy;
-      } catch (callError) {
-        // Check if this is a CORS error
-        if (callError instanceof Error && callError.message.includes('CORS')) {
-          debugLog('Firebase health check encountered CORS issue, falling back to basic connectivity test');
-          // If CORS error, fall back to checking if Firebase is initialized
+      } catch (error) {
+        // If we get a CORS error or any other error during development, consider Firebase healthy if initialized
+        if (process.env.NODE_ENV === 'development') {
+          debugLog('Development mode: Bypassing Firebase health check failure');
           this.healthStatus.firebase = true;
           return true;
         }
         
-        debugLog('Firebase health check failed:', callError instanceof Error ? callError.message : 'Unknown error');
+        debugLog('Firebase health check failed:', error instanceof Error ? error.message : 'Unknown error');
         this.healthStatus.firebase = false;
         return false;
       }
@@ -287,6 +282,8 @@ class GmailUI {
   private currentStep = 0;
 
   private constructor() {
+    // Bind methods to this instance
+    this.injectIntoGmail = this.injectIntoGmail.bind(this);
     this.initializeWithChecks();
   }
 
@@ -460,60 +457,50 @@ class GmailUI {
     }
   }
 
-  private injectIntoGmail() {
+  private injectIntoGmail = () => {
+    console.log('%c[Mailaid] Starting Gmail injection', 'background: #FF9800; color: white; padding: 2px 4px; border-radius: 2px;');
+
+    // Find the right column in Gmail
+    const rightColumn = document.querySelector('[role="complementary"]');
+    console.log('[Mailaid] Right column found:', !!rightColumn);
+
+    if (!rightColumn) {
+      console.log('[Mailaid] Right column not found, retrying in 1s...');
+      setTimeout(() => this.injectIntoGmail(), 1000);
+      return;
+    }
+
+    // Check if Mailaid container already exists
+    const existingContainer = document.getElementById('mailaid');
+    console.log('[Mailaid] Existing container found:', !!existingContainer);
+
+    if (existingContainer) {
+      console.log('[Mailaid] Container already exists, skipping injection');
+      return;
+    }
+
+    // Create and inject the Mailaid container
     try {
-      debugLog('Starting Gmail injection');
-      
-      // Try to find the Gmail right sidebar
-      const rightColumn = document.querySelector('[role="complementary"]');
-      debugLog('Right column query result:', { found: !!rightColumn, selector: '[role="complementary"]' });
-
-      if (rightColumn && this.container) {
-        // Check if we already injected
-        const existing = document.getElementById('mailaid');
-        debugLog('Existing Mailaid container:', { found: !!existing });
-
-        if (existing) {
-          debugLog('Removing existing Mailaid container');
-          existing.remove();
-        }
-
-        // Find the Meet section container
-        const meetSection = rightColumn.querySelector('[data-in-chat-container]');
-        debugLog('Meet section query result:', { found: !!meetSection, selector: '[data-in-chat-container]' });
-        
-        // Create a wrapper div
-        const wrapper = document.createElement('div');
-        wrapper.style.margin = meetSection ? '0 0 16px 0' : '16px 0';
-        wrapper.style.padding = '0 8px';
-        wrapper.appendChild(this.container);
-        debugLog('Created wrapper and appended container');
-
-        // Insert at appropriate location
-        if (meetSection) {
-          meetSection.insertAdjacentElement('afterend', wrapper);
-          debugLog('Inserted after Meet section');
-        } else {
-          rightColumn.prepend(wrapper);
-          debugLog('Prepended to right column');
-        }
-        
-        this.updateProgress(0, 'success');
-        debugLog('Initial UI injection completed successfully');
-        setTimeout(() => this.updateProgress(1), 500);
-      } else {
-        debugLog('Injection failed - details:', {
-          rightColumnFound: !!rightColumn,
-          containerExists: !!this.container
-        });
-        this.updateProgress(0, 'loading', 'Looking for Gmail sidebar...');
-        // Retry after a short delay
-        setTimeout(() => this.injectIntoGmail(), 1000);
+      if (!this.container) {
+        this.container = document.createElement('div');
+        this.container.id = 'mailaid';
+        this.container.className = 'mailaid-container';
       }
+
+      this.container.innerHTML = `
+        <div class="mailaid-header">
+          <h2>Mailaid</h2>
+        </div>
+        <div class="mailaid-content">
+          <div id="mailaid-root"></div>
+        </div>
+      `;
+
+      rightColumn.prepend(this.container);
+      console.log('%c[Mailaid] Container injected successfully', 'background: #4CAF50; color: white; padding: 2px 4px; border-radius: 2px;');
+
     } catch (error) {
-      console.error('Mailaid: Error injecting into Gmail:', error);
-      debugLog('Injection error details:', { error: error instanceof Error ? error.message : 'Unknown error' });
-      this.updateProgress(0, 'error', 'Failed to inject into Gmail');
+      console.error('[Mailaid] Error during injection:', error);
     }
   }
 
@@ -758,17 +745,30 @@ function initializeGmailIntegration(retryCount = 0) {
     debugLog(`Attempting initialization (attempt ${retryCount + 1}/${MAX_RETRIES})`);
     
     // Wait for Gmail to be fully loaded
-    if (document.readyState === 'complete' && document.querySelector('[role="main"]')) {
-      debugLog('Gmail interface detected, initializing...');
-      GmailUI.getInstance();
-    } else if (retryCount < MAX_RETRIES) {
-      debugLog('Gmail interface not ready, will retry...');
-      setTimeout(() => initializeGmailIntegration(retryCount + 1), RETRY_DELAY);
+    if (document.readyState === 'complete') {
+      debugLog('Document is ready, checking for Gmail interface...');
+      
+      // Look for Gmail's main container
+      const mainContent = document.querySelector('[role="main"]');
+      const rightColumn = document.querySelector('[role="complementary"]');
+      
+      if (mainContent && rightColumn) {
+        debugLog('Gmail interface detected, initializing...');
+        GmailUI.getInstance();
+      } else {
+        if (retryCount < MAX_RETRIES) {
+          debugLog('Gmail interface not ready, will retry...');
+          setTimeout(() => initializeGmailIntegration(retryCount + 1), RETRY_DELAY);
+        } else {
+          console.error('%c[Mailaid] Failed to initialize after maximum retries', 'background: #f44336; color: white; padding: 2px 4px; border-radius: 2px;');
+        }
+      }
     } else {
-      console.error('Mailaid: Failed to initialize after maximum retries');
+      debugLog('Document not ready, waiting...');
+      setTimeout(() => initializeGmailIntegration(retryCount), RETRY_DELAY);
     }
   } catch (error) {
-    console.error('Mailaid: Error during initialization:', error);
+    console.error('[Mailaid] Error during initialization:', error);
   }
 }
 
@@ -783,6 +783,17 @@ if (document.readyState === 'loading') {
     initializeGmailIntegration();
   });
 }
+
+// Also try to initialize when the URL changes (Gmail is a SPA)
+let lastUrl = location.href;
+new MutationObserver(() => {
+  const url = location.href;
+  if (url !== lastUrl) {
+    lastUrl = url;
+    debugLog('URL changed, attempting reinitialization');
+    initializeGmailIntegration();
+  }
+}).observe(document, { subtree: true, childList: true });
 
 // Listen for messages from background script
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

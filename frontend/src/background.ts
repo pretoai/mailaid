@@ -17,6 +17,43 @@ import {
   where
 } from 'firebase/firestore';
 
+// Chrome types
+declare namespace chrome {
+  export namespace tabs {
+    interface Tab {
+      id?: number;
+      url?: string;
+    }
+    function query(queryInfo: { url: string }, callback: (result: Tab[]) => void): void;
+    function sendMessage(tabId: number, message: any): void;
+    function create(createProperties: { url: string }): void;
+  }
+
+  export namespace runtime {
+    const lastError: chrome.runtime.LastError | undefined;
+    interface LastError {
+      message?: string;
+    }
+    function getURL(path: string): string;
+    const onMessage: {
+      addListener(callback: (message: any, sender: any, sendResponse: any) => void): void;
+    };
+    const onInstalled: {
+      addListener(callback: (details: { reason: string }) => void): void;
+    };
+  }
+
+  export namespace identity {
+    function getAuthToken(details: { interactive: boolean }, callback: (token: string | undefined) => void): void;
+  }
+
+  export namespace storage {
+    namespace local {
+      function set(items: { [key: string]: any }, callback?: () => void): void;
+    }
+  }
+}
+
 interface UserSettings {
   enableNotifications: boolean;
   enableAnalytics: boolean;
@@ -65,13 +102,23 @@ const firebaseConfig: FirebaseOptions = {
   appId: process.env.FIREBASE_APP_ID
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+let app: any;
+let auth: any;
+let db: any;
+
+// Initialize Firebase only when needed
+function initializeFirebase() {
+  if (!app) {
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    console.log('Firebase initialized in background script');
+  }
+}
 
 // Handle extension installation
-chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  if (reason === 'install') {
+chrome.runtime.onInstalled.addListener(async (details: { reason: string }) => {
+  if (details.reason === 'install') {
     // Open welcome page
     chrome.tabs.create({
       url: chrome.runtime.getURL('welcome.html')
@@ -82,8 +129,10 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
 // Handle authentication
 async function authenticateUser(): Promise<User> {
   try {
+    initializeFirebase(); // Initialize Firebase before using it
+
     const token = await new Promise<string>((resolve, reject) => {
-      chrome.identity.getAuthToken({ interactive: true }, (token) => {
+      chrome.identity.getAuthToken({ interactive: true }, (token: string | undefined) => {
         if (chrome.runtime.lastError) {
           reject(chrome.runtime.lastError);
         } else if (!token) {
@@ -116,7 +165,14 @@ async function authenticateUser(): Promise<User> {
 }
 
 // Handle messages from content script and popup
-chrome.runtime.onMessage.addListener((message: { type: string; data?: any }, sender, sendResponse: (response: MessageResponse) => void) => {
+chrome.runtime.onMessage.addListener((
+  message: { type: string; data?: any }, 
+  sender: any, 
+  sendResponse: (response: any) => void
+) => {
+  // Initialize Firebase when handling messages
+  initializeFirebase();
+
   switch (message.type) {
     case 'AUTHENTICATE':
       authenticateUser()
@@ -125,16 +181,19 @@ chrome.runtime.onMessage.addListener((message: { type: string; data?: any }, sen
       return true; // Keep channel open for async response
 
     case 'ANALYZE_EMAIL':
-      analyzeEmail(message.data as EmailData)
+      analyzeEmail(message.data)
         .then(analysis => sendResponse({ success: true, analysis }))
         .catch(error => sendResponse({ success: false, error: error.message }));
       return true;
 
     case 'UPDATE_SETTINGS':
-      updateUserSettings(message.data as UserSettings)
+      updateUserSettings(message.data)
         .then(() => sendResponse({ success: true }))
         .catch(error => sendResponse({ success: false, error: error.message }));
       return true;
+
+    default:
+      return false;
   }
 });
 
@@ -211,8 +270,8 @@ function setupRealtimeListeners(userId: string): void {
   onSnapshot(analysisQuery, (snapshot: QuerySnapshot<DocumentData>) => {
     snapshot.docChanges().forEach((change) => {
       if (change.type === 'added' || change.type === 'modified') {
-        chrome.tabs.query({ url: 'https://mail.google.com/*' }, (tabs) => {
-          tabs.forEach(tab => {
+        chrome.tabs.query({ url: 'https://mail.google.com/*' }, (tabs: chrome.tabs.Tab[]) => {
+          tabs.forEach((tab: chrome.tabs.Tab) => {
             if (tab.id) {
               chrome.tabs.sendMessage(tab.id, {
                 type: 'ANALYSIS_UPDATED',

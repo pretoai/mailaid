@@ -2,6 +2,12 @@ import React, { useState } from 'react';
 import { emailAnalysis } from '../utils/firebase';
 import { ProcessedEmail, EmailAnalysisResult } from '../types';
 
+interface EmailEntity {
+  name: string;
+  type: string;
+  salience?: number;
+}
+
 const EmailAnalyzer: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<EmailAnalysisResult | null>(null);

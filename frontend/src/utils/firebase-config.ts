@@ -4,6 +4,7 @@ import { getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithPopup, type
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import type { ProcessedEmail, EmailAnalysisResult } from '../types';
+import { EmailAnalysis } from './email-analysis';
 
 // Initialize Firebase with config from environment variables
 const firebaseConfig: FirebaseOptions = {
@@ -89,28 +90,6 @@ export const userManagement = {
 };
 
 // Email analysis functions
-export const emailAnalysis = {
-  analyzeEmail: async (email: ProcessedEmail): Promise<EmailAnalysisResult> => {
-    try {
-      const analyzeEmailFn = httpsCallable(functions, 'email-analyzeEmail');
-      const result = await analyzeEmailFn(email);
-      return result.data as EmailAnalysisResult;
-    } catch (error) {
-      console.error('Error analyzing email:', error);
-      throw error;
-    }
-  },
-
-  batchAnalyze: async (emails: ProcessedEmail[]): Promise<EmailAnalysisResult[]> => {
-    try {
-      const batchAnalyzeFn = httpsCallable(functions, 'email-batchAnalyze');
-      const result = await batchAnalyzeFn({ emails });
-      return result.data as EmailAnalysisResult[];
-    } catch (error) {
-      console.error('Error in batch analysis:', error);
-      throw error;
-    }
-  }
-};
+export const emailAnalysis = new EmailAnalysis(functions);
 
 export { app }; 

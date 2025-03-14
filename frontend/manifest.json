@@ -22,10 +22,7 @@
   "content_scripts": [
     {
       "matches": ["https://mail.google.com/*"],
-      "js": [
-        "vendors-content-scripts/gmail-integration.js",
-        "content-scripts/gmail-integration.js"
-      ],
+      "js": ["content-scripts/gmail-integration.js"],
       "css": ["styles/content.css"]
     }
   ],
@@ -45,7 +42,7 @@
     "128": "icons/icon128.png"
   },
   "oauth2": {
-    "client_id": "${CHROME_CLIENT_ID}",
+    "client_id": "",
     "scopes": [
       "https://www.googleapis.com/auth/gmail.readonly",
       "https://www.googleapis.com/auth/gmail.labels",
