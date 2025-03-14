@@ -1,5 +1,6 @@
 const path = require('path');
 const CopyPlugin = require('copy-webpack-plugin');
+const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const { DefinePlugin } = require('webpack');
 require('dotenv').config();
@@ -29,9 +30,9 @@ console.log('Firebase Environment Variables:', firebaseEnv);
 module.exports = {
   mode: process.env.NODE_ENV || 'development',
   entry: {
-    popup: './src/popup.tsx',
-    background: './src/background.ts',
-    'content-scripts/gmail-integration': './src/content-scripts/gmail-integration.ts'
+    'content-scripts/gmail-integration': './src/content-scripts/gmail-integration.ts',
+    'background': './src/background.ts',
+    'popup': './src/popup.tsx'
   },
   output: {
     path: path.resolve(__dirname, 'dist'),
@@ -41,32 +42,13 @@ module.exports = {
   module: {
     rules: [
       {
-        test: /\.(ts|tsx)$/,
-        use: [
-          {
-            loader: 'ts-loader',
-            options: {
-              transpileOnly: true,
-              compilerOptions: {
-                jsx: 'react-jsx'
-              }
-            }
-          }
-        ],
+        test: /\.tsx?$/,
+        use: 'ts-loader',
         exclude: /node_modules/
       },
       {
         test: /\.css$/,
-        use: [
-          'style-loader',
-          {
-            loader: 'css-loader',
-            options: {
-              importLoaders: 1
-            }
-          },
-          'postcss-loader'
-        ]
+        use: [MiniCssExtractPlugin.loader, 'css-loader']
       },
       {
         test: /\.(png|jpg|jpeg|gif|svg)$/,
@@ -75,13 +57,16 @@ module.exports = {
     ]
   },
   resolve: {
-    extensions: ['.ts', '.tsx', '.js', '.jsx'],
+    extensions: ['.tsx', '.ts', '.js'],
     alias: {
       '@': path.resolve(__dirname, './'),
       'react': path.resolve('./node_modules/react')
     }
   },
   plugins: [
+    new MiniCssExtractPlugin({
+      filename: 'styles/[name].css'
+    }),
     new HtmlWebpackPlugin({
       template: './public/popup.html',
       filename: 'popup.html',
@@ -89,6 +74,17 @@ module.exports = {
     }),
     new CopyPlugin({
       patterns: [
+        { 
+          from: 'public',
+          to: '.',
+          globOptions: {
+            ignore: ['**/README.md']
+          }
+        },
+        {
+          from: 'src/styles/content.css',
+          to: 'styles/content.css'
+        },
         { 
           from: 'manifest.json',
           transform(content) {
@@ -100,20 +96,13 @@ module.exports = {
             )
           }
         },
-        { from: 'public/icons', to: 'icons' },
-        { from: 'styles/content.css', to: 'styles' }
+        { from: 'public/icons', to: 'icons' }
       ]
     }),
     new DefinePlugin(stringifyConfig(firebaseEnv))
   ],
   devtool: process.env.NODE_ENV === 'development' ? 'source-map' : false,
   optimization: {
-    splitChunks: {
-      chunks: 'all',
-      name: (module, chunks, cacheGroupKey) => {
-        const allChunksNames = chunks.map((chunk) => chunk.name).join('~');
-        return `vendors-${allChunksNames}`;
-      }
-    }
+    minimize: false
   }
 }; 

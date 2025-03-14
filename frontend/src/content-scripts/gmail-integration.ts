@@ -1,7 +1,7 @@
 import { initializeApp, FirebaseApp } from 'firebase/app';
 import { getFunctions, httpsCallable, connectFunctionsEmulator, Functions } from 'firebase/functions';
 import { functions, app, emailAnalysis } from '../utils/firebase-config';
-import type { ProcessedEmail } from '../types';
+import type { ProcessedEmail, EmailAnalysisResult } from '../types';
 
 // Gmail API interface
 interface GmailMessage {
@@ -24,6 +24,10 @@ function debugLog(message: string, data?: any) {
     console.log(prefix, message);
   }
 }
+
+// Add immediate logging when the script loads
+console.log('[Mailaid] Content script loaded');
+debugLog('Content script initialization started');
 
 // Update the RUNTIME_CONFIG
 const RUNTIME_CONFIG = {
@@ -462,11 +466,13 @@ class GmailUI {
       
       // Try to find the Gmail right sidebar
       const rightColumn = document.querySelector('[role="complementary"]');
-      debugLog('Right column found:', !!rightColumn);
+      debugLog('Right column query result:', { found: !!rightColumn, selector: '[role="complementary"]' });
 
       if (rightColumn && this.container) {
         // Check if we already injected
         const existing = document.getElementById('mailaid');
+        debugLog('Existing Mailaid container:', { found: !!existing });
+
         if (existing) {
           debugLog('Removing existing Mailaid container');
           existing.remove();
@@ -474,14 +480,14 @@ class GmailUI {
 
         // Find the Meet section container
         const meetSection = rightColumn.querySelector('[data-in-chat-container]');
-        debugLog('Meet section found:', !!meetSection);
+        debugLog('Meet section query result:', { found: !!meetSection, selector: '[data-in-chat-container]' });
         
         // Create a wrapper div
         const wrapper = document.createElement('div');
         wrapper.style.margin = meetSection ? '0 0 16px 0' : '16px 0';
         wrapper.style.padding = '0 8px';
         wrapper.appendChild(this.container);
-        debugLog('Created wrapper');
+        debugLog('Created wrapper and appended container');
 
         // Insert at appropriate location
         if (meetSection) {
@@ -493,15 +499,20 @@ class GmailUI {
         }
         
         this.updateProgress(0, 'success');
+        debugLog('Initial UI injection completed successfully');
         setTimeout(() => this.updateProgress(1), 500);
       } else {
-        debugLog('Could not find Gmail right sidebar or container is null');
+        debugLog('Injection failed - details:', {
+          rightColumnFound: !!rightColumn,
+          containerExists: !!this.container
+        });
         this.updateProgress(0, 'loading', 'Looking for Gmail sidebar...');
         // Retry after a short delay
         setTimeout(() => this.injectIntoGmail(), 1000);
       }
     } catch (error) {
       console.error('Mailaid: Error injecting into Gmail:', error);
+      debugLog('Injection error details:', { error: error instanceof Error ? error.message : 'Unknown error' });
       this.updateProgress(0, 'error', 'Failed to inject into Gmail');
     }
   }
@@ -584,14 +595,14 @@ class GmailUI {
       const processedEmail: ProcessedEmail = {
         content: email.payload.body.data,
         metadata: {
-          messageId: email.id,
+          id: email.id,
           threadId: email.threadId,
           headers: email.payload.headers,
           snippet: email.snippet
         }
       };
       
-      debugLog('Calling analyzeEmail function with processed data:', { messageId: processedEmail.metadata.messageId });
+      debugLog('Calling analyzeEmail function with processed data:', { emailId: processedEmail.metadata.id });
       const result = await emailAnalysis.analyzeEmail(processedEmail);
       debugLog('Received response from analyzeEmail function:', result);
       return result;
@@ -602,7 +613,7 @@ class GmailUI {
     }
   }
 
-  private updateUI(analysis: any) {
+  private updateUI(analysis: EmailAnalysisResult) {
     if (!this.sidebar) return;
 
     try {

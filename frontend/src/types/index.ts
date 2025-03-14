@@ -1,38 +1,35 @@
+// Email types
+export interface EmailHeader {
+  name: string;
+  value: string;
+}
+
+export interface EmailMetadata {
+  id: string;
+  threadId: string;
+  headers: EmailHeader[];
+  snippet: string;
+}
+
 export interface ProcessedEmail {
   content: string;
   metadata: EmailMetadata;
 }
 
-export interface EmailMetadata {
-  id: string;
-  subject?: string;
-  from?: string;
-  to?: string[];
-  cc?: string[];
-  date?: string;
-  threadId?: string;
-  labels?: string[];
+// Analysis types
+export interface EmailSentiment {
+  score: number;
+  magnitude: number;
+}
+
+export interface EmailEntity {
+  name: string;
+  type: string;
 }
 
 export interface EmailAnalysisResult {
-  emailId: string;
-  userId: string;
-  timestamp: any; // FirebaseFirestore.FieldValue
-  entities: Entity[];
   topics: string[];
-  sentiment: SentimentResult;
+  sentiment: EmailSentiment;
   actionItems: string[];
-  metadata: EmailMetadata;
-}
-
-export interface Entity {
-  name: string;
-  type: string;
-  salience: number;
-  metadata: Record<string, any>;
-}
-
-export interface SentimentResult {
-  score: number;
-  magnitude: number;
+  entities: EmailEntity[];
 } 
