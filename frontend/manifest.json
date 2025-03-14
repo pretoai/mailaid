@@ -12,7 +12,8 @@
   ],
   "host_permissions": [
     "https://mail.google.com/*",
-    "https://*.googleapis.com/*"
+    "https://*.googleapis.com/*",
+    "https://*.cloudfunctions.net/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -21,7 +22,10 @@
   "content_scripts": [
     {
       "matches": ["https://mail.google.com/*"],
-      "js": ["content-scripts/gmail-integration.js"],
+      "js": [
+        "vendors-content-scripts/gmail-integration.js",
+        "content-scripts/gmail-integration.js"
+      ],
       "css": ["styles/content.css"]
     }
   ],
@@ -49,6 +53,6 @@
     ]
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebase.com;"
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebase.com https://*.cloudfunctions.net;"
   }
 } 
