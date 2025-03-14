@@ -1,0 +1,30 @@
+{
+  "name": "mailaid-backend",
+  "version": "1.0.0",
+  "description": "Backend functions for Mailaid - Gmail Cognitive Assistant",
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "tsc",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "shell": "npm run build && firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "18"
+  },
+  "dependencies": {
+    "@google-cloud/language": "^6.1.1",
+    "firebase": "^11.4.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^4.5.0",
+    "openai": "^4.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^18.11.9",
+    "firebase-functions-test": "^3.1.0",
+    "typescript": "^5.3.3"
+  },
+  "private": true
+}
