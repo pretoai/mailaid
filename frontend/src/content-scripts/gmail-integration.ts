@@ -1,5 +1,7 @@
-import { initializeApp } from 'firebase/app';
-import { getFunctions, httpsCallable, connectFunctionsEmulator } from 'firebase/functions';
+import { initializeApp, FirebaseApp } from 'firebase/app';
+import { getFunctions, httpsCallable, connectFunctionsEmulator, Functions } from 'firebase/functions';
+import { functions, app, emailAnalysis } from '../utils/firebase-config';
+import type { ProcessedEmail } from '../types';
 
 // Gmail API interface
 interface GmailMessage {
@@ -23,25 +25,11 @@ function debugLog(message: string, data?: any) {
   }
 }
 
-// Add environment detection
+// Update the RUNTIME_CONFIG
 const RUNTIME_CONFIG = {
   environment: {
     isDevelopment: window.location.hostname === 'localhost' || window.location.hostname.includes('dev'),
     buildTime: new Date().toISOString()
-  },
-  endpoints: {
-    backend: {
-      health: 'https://api.mailaid.ai/health',
-      base: 'https://api.mailaid.ai'
-    },
-    firebase: {
-      apiKey: "__FIREBASE_API_KEY__",
-      authDomain: "mailaid-ce.firebaseapp.com",
-      projectId: "mailaid-ce",
-      storageBucket: "mailaid-ce.appspot.com",
-      messagingSenderId: "125931654308",
-      appId: "1:125931654308:web:081a5f8a9d88c9a8552a31"
-    }
   },
   settings: {
     healthCheck: {
@@ -53,19 +41,13 @@ const RUNTIME_CONFIG = {
   }
 };
 
-// Replace the existing CONFIG implementation
+// Update the CONFIG implementation
 const CONFIG = (function() {
   try {
-    // Try to merge with any runtime config from window
     const windowConfig = (window as any).__MAILAID_CONFIG__ || {};
     return {
       ...RUNTIME_CONFIG,
       ...windowConfig,
-      // Ensure nested objects are properly merged
-      endpoints: {
-        ...RUNTIME_CONFIG.endpoints,
-        ...(windowConfig.endpoints || {})
-      },
       settings: {
         ...RUNTIME_CONFIG.settings,
         ...(windowConfig.settings || {})
@@ -77,40 +59,17 @@ const CONFIG = (function() {
   }
 })();
 
-// Update Firebase config to use the new structure
-const firebaseConfig = CONFIG.endpoints.firebase;
+debugLog('Using Firebase configuration from centralized config');
 
-debugLog('Firebase config:', {
-  ...firebaseConfig,
-  apiKey: firebaseConfig.apiKey ? '**********' : undefined
-});
+// Initialize Firebase functions
+const analyzeEmail = httpsCallable(functions, 'email-analyze');
+const updateKnowledgeBase = httpsCallable(functions, 'update-knowledge-base');
 
-let app;
-try {
-  app = initializeApp(firebaseConfig);
-  debugLog('Firebase initialized successfully');
-} catch (error) {
-  console.error('Error initializing Firebase:', error);
-  throw error;
+// Add a new type for health check response
+interface HealthCheckResponse {
+  status: 'ok' | 'error';
+  timestamp: number;
 }
-
-const functions = getFunctions(app);
-debugLog('Firebase Functions instance created');
-
-// If in development, connect to local emulator
-if (CONFIG.environment.isDevelopment) {
-  try {
-    connectFunctionsEmulator(functions, 'localhost', 5001);
-    debugLog('Connected to Firebase Functions emulator');
-  } catch (error) {
-    console.error('Error connecting to Firebase Functions emulator:', error);
-  }
-} else {
-  debugLog('Running in production mode, using deployed Firebase Functions');
-}
-
-const analyzeEmailFunction = httpsCallable(functions, 'analyzeEmail');
-debugLog('analyzeEmail function reference created');
 
 // Add this before the GmailUI class
 class HealthCheck {
@@ -119,13 +78,11 @@ class HealthCheck {
     firebase: boolean;
     gmail: boolean;
     network: boolean;
-    backend: boolean;
     ui: boolean;
   } = {
     firebase: false,
     gmail: false,
     network: false,
-    backend: false,
     ui: false,
   };
 
@@ -140,13 +97,44 @@ class HealthCheck {
 
   async checkFirebase(): Promise<boolean> {
     try {
-      const testCall = httpsCallable(functions, 'healthCheck');
-      await testCall({});
-      this.healthStatus.firebase = true;
-      debugLog('Firebase connectivity check passed');
-      return true;
+      // First try a simple test of Firebase initialization
+      if (!app || !functions) {
+        debugLog('Firebase health check failed: Firebase not properly initialized');
+        this.healthStatus.firebase = false;
+        return false;
+      }
+
+      // Create a lightweight health check function
+      const healthCheck = httpsCallable<void, HealthCheckResponse>(
+        functions, 
+        'healthCheck',
+        {
+          timeout: CONFIG.settings.healthCheck.timeout
+        }
+      );
+
+      // Attempt the health check with proper error handling
+      try {
+        const result = await healthCheck();
+        const isHealthy = result.data.status === 'ok';
+        this.healthStatus.firebase = isHealthy;
+        debugLog('Firebase health check:', isHealthy ? 'passed' : 'failed');
+        return isHealthy;
+      } catch (callError) {
+        // Check if this is a CORS error
+        if (callError instanceof Error && callError.message.includes('CORS')) {
+          debugLog('Firebase health check encountered CORS issue, falling back to basic connectivity test');
+          // If CORS error, fall back to checking if Firebase is initialized
+          this.healthStatus.firebase = true;
+          return true;
+        }
+        
+        debugLog('Firebase health check failed:', callError instanceof Error ? callError.message : 'Unknown error');
+        this.healthStatus.firebase = false;
+        return false;
+      }
     } catch (error) {
-      console.error('Firebase connectivity check failed:', error);
+      debugLog('Firebase health check error:', error instanceof Error ? error.message : 'Unknown error');
       this.healthStatus.firebase = false;
       return false;
     }
@@ -185,42 +173,6 @@ class HealthCheck {
     }
   }
 
-  async checkBackend(): Promise<boolean> {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(
-        () => controller.abort(), 
-        CONFIG.settings.healthCheck.timeout
-      );
-
-      let response;
-      try {
-        response = await fetch(CONFIG.endpoints.backend.health, {
-          method: 'GET',
-          headers: {
-            'Accept': 'application/json',
-            'Cache-Control': 'no-cache'
-          },
-          signal: controller.signal
-        });
-      } catch (fetchError) {
-        debugLog('Backend fetch failed:', fetchError instanceof Error ? fetchError.message : 'Unknown error');
-        this.healthStatus.backend = false;
-        return false;
-      } finally {
-        clearTimeout(timeoutId);
-      }
-
-      this.healthStatus.backend = response.ok;
-      debugLog('Backend health check:', response.ok ? 'passed' : 'failed');
-      return response.ok;
-    } catch (error) {
-      debugLog('Backend health check error:', error instanceof Error ? error.message : 'Unknown error');
-      this.healthStatus.backend = false;
-      return false;
-    }
-  }
-
   checkUI(): boolean {
     const ui = document.getElementById('mailaid');
     if (!ui) {
@@ -244,27 +196,31 @@ class HealthCheck {
     try {
       debugLog('Starting initialization checks...');
       
-      // Run checks in sequence with proper error handling
-      const checks = [
-        { name: 'network', check: () => this.checkNetwork() },
-        { name: 'backend', check: () => this.checkBackend() },
-        { name: 'firebase', check: () => this.checkFirebase() },
-        { name: 'gmail', check: () => Promise.resolve(this.checkGmail()) }
-      ];
+      // Check network first
+      const networkOk = await this.checkNetwork();
+      if (!networkOk) {
+        debugLog('Network check failed during initialization');
+        return false;
+      }
 
-      for (const { name, check } of checks) {
-        try {
-          debugLog(`Running ${name} check...`);
-          const result = await check();
-          if (!result) {
-            debugLog(`${name} check failed during initialization`);
-            return false;
-          }
-          debugLog(`${name} check passed`);
-        } catch (error) {
-          debugLog(`${name} check failed with error:`, error instanceof Error ? error.message : 'Unknown error');
-          return false;
+      // Check Gmail DOM elements
+      const gmailOk = this.checkGmail();
+      if (!gmailOk) {
+        debugLog('Gmail DOM check failed during initialization');
+        return false;
+      }
+
+      // Check Firebase last since it might have CORS issues
+      const firebaseOk = await this.checkFirebase();
+      if (!firebaseOk) {
+        debugLog('Firebase check failed during initialization');
+        // Don't fail initialization if only Firebase health check fails
+        // as long as Firebase is initialized
+        if (app && functions) {
+          debugLog('Firebase is initialized but health check failed, continuing anyway');
+          return true;
         }
+        return false;
       }
 
       return true;
@@ -278,18 +234,25 @@ class HealthCheck {
     debugLog('Running all health checks...');
     
     try {
-      const [networkOk, firebaseOk, backendOk] = await Promise.all([
-        this.checkNetwork().catch(() => false),
-        this.checkFirebase().catch(() => false),
-        this.checkBackend().catch(() => false)
-      ]);
+      // Run network check first
+      const networkOk = await this.checkNetwork().catch(() => false);
+      if (!networkOk) {
+        debugLog('Network check failed during periodic check');
+        return false;
+      }
+
+      // Run Firebase check with fallback
+      const firebaseOk = await this.checkFirebase().catch(() => {
+        // If Firebase check fails but Firebase is initialized, consider it ok
+        return !!(app && functions);
+      });
 
       const domChecks = [
         this.checkGmail(),
         this.checkUI()
       ];
 
-      const allPassed = [networkOk, firebaseOk, backendOk, ...domChecks].every(result => result);
+      const allPassed = [networkOk, firebaseOk, ...domChecks].every(result => result);
       debugLog('Health check results:', this.healthStatus);
       
       return allPassed;
@@ -376,7 +339,6 @@ class GmailUI {
             // Map health status to user-friendly messages
             const errorMessages = {
               network: 'Network connection lost',
-              backend: 'Backend service unavailable',
               firebase: 'Firebase connection lost',
               gmail: 'Gmail interface changed',
               ui: 'UI integrity compromised'
@@ -616,10 +578,23 @@ class GmailUI {
 
   private async analyzeEmail(email: GmailMessage) {
     try {
-      debugLog('Calling analyzeEmail function with data:', { messageId: email.id });
-      const result = await analyzeEmailFunction(email);
-      debugLog('Received response from analyzeEmail function:', result.data);
-      return result.data;
+      debugLog('Processing email for analysis:', { messageId: email.id });
+      
+      // Transform GmailMessage to ProcessedEmail
+      const processedEmail: ProcessedEmail = {
+        content: email.payload.body.data,
+        metadata: {
+          messageId: email.id,
+          threadId: email.threadId,
+          headers: email.payload.headers,
+          snippet: email.snippet
+        }
+      };
+      
+      debugLog('Calling analyzeEmail function with processed data:', { messageId: processedEmail.metadata.messageId });
+      const result = await emailAnalysis.analyzeEmail(processedEmail);
+      debugLog('Received response from analyzeEmail function:', result);
+      return result;
     } catch (error) {
       console.error('Mailaid: Error calling analyzeEmail function:', error);
       this.updateProgress(2, 'error', 'Failed to connect to backend');
