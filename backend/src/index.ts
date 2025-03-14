@@ -3,8 +3,11 @@ import { emailAnalysisFunctions } from './functions/emailAnalysis';
 import { knowledgeBaseFunctions } from './functions/knowledgeBase';
 import { searchFunctions } from './functions/searchOperations';
 import { userManagementFunctions } from './functions/userManagement';
+import { healthCheck } from './functions/healthCheck';
 
 // Export all functions
+export { healthCheck };
+
 export const backup = {
   create: backupFunctions.createBackup,
   list: backupFunctions.listBackups,

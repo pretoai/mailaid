@@ -3,8 +3,9 @@ import '../styles/content.css';
 import { initializeApp, FirebaseApp } from 'firebase/app';
 import { getFunctions, httpsCallable, connectFunctionsEmulator, Functions } from 'firebase/functions';
 import { functions, app, emailAnalysis } from '../utils/firebase-config';
-import type { ProcessedEmail, EmailAnalysisResult } from '../types';
+import { ProcessedEmail, EmailAnalysisResult } from '../types/index';
 import { getStorage } from 'firebase/storage';
+import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged } from 'firebase/auth';
 
 // Gmail API interface
 interface GmailMessage {
@@ -115,25 +116,31 @@ class HealthCheck {
 
       // Attempt the health check with proper error handling
       try {
+        debugLog('Attempting Firebase health check...');
         const result = await healthCheck();
+        debugLog('Health check response:', result.data);
+        
         const isHealthy = result.data.status === 'ok';
         this.healthStatus.firebase = isHealthy;
-        debugLog('Firebase health check:', isHealthy ? 'passed' : 'failed');
+        debugLog(`Firebase health check: ${isHealthy ? 'passed' : 'failed'} (Status: ${result.data.status})`);
         return isHealthy;
       } catch (error) {
-        // If we get a CORS error or any other error during development, consider Firebase healthy if initialized
-        if (process.env.NODE_ENV === 'development') {
-          debugLog('Development mode: Bypassing Firebase health check failure');
-          this.healthStatus.firebase = true;
-          return true;
+        // Log detailed error information
+        if (error instanceof Error) {
+          debugLog('Firebase health check error details:', {
+            message: error.message,
+            name: error.name,
+            stack: error.stack
+          });
+        } else {
+          debugLog('Firebase health check failed with non-Error object:', error);
         }
         
-        debugLog('Firebase health check failed:', error instanceof Error ? error.message : 'Unknown error');
         this.healthStatus.firebase = false;
         return false;
       }
     } catch (error) {
-      debugLog('Firebase health check error:', error instanceof Error ? error.message : 'Unknown error');
+      debugLog('Firebase initialization error:', error instanceof Error ? error.message : 'Unknown error');
       this.healthStatus.firebase = false;
       return false;
     }
@@ -180,14 +187,33 @@ class HealthCheck {
       return false;
     }
 
-    const requiredElements = ['mailaid-sidebar', 'mailaid-modal-overlay'];
-    const allPresent = requiredElements.every(className => {
-      const element = ui.querySelector(`.${className}`);
-      return !!element;
+    const requiredElements = [
+      { selector: '.mailaid-sidebar', name: 'Sidebar' },
+      { selector: '.mailaid-modal-overlay', name: 'Modal Overlay' },
+      { selector: '.mailaid-header', name: 'Header' },
+      { selector: '#mailaid-root', name: 'Root Container' }
+    ];
+
+    const missingElements = requiredElements.filter(({ selector, name }) => {
+      const element = selector.startsWith('#') ? 
+        document.getElementById(selector.slice(1)) : 
+        document.querySelector(selector);
+      const exists = !!element;
+      if (!exists) {
+        debugLog(`UI check: Missing ${name} element (${selector})`);
+      }
+      return !exists;
     });
 
+    const allPresent = missingElements.length === 0;
     this.healthStatus.ui = allPresent;
-    debugLog('UI integrity check:', allPresent ? 'passed' : 'failed');
+    
+    if (allPresent) {
+      debugLog('UI integrity check: All elements present');
+    } else {
+      debugLog('UI integrity check failed:', missingElements.map(e => e.name).join(', '));
+    }
+    
     return allPresent;
   }
 
@@ -269,12 +295,16 @@ class HealthCheck {
 // Modify the GmailUI class constructor
 class GmailUI {
   private container: HTMLDivElement | null = null;
-  private sidebar: HTMLDivElement | null = null;
+  private toolbarButton: HTMLDivElement | null = null;
+  private dropdown: HTMLDivElement | null = null;
   private modalOverlay: HTMLDivElement | null = null;
   private modal: HTMLDivElement | null = null;
   private static instance: GmailUI | null = null;
+  private auth = getAuth(app);
+  private provider = new GoogleAuthProvider();
   private progressSteps = [
     'Initializing Mailaid...',
+    'Checking authentication...',
     'Setting up email observer...',
     'Connecting to backend...',
     'Ready to analyze emails!'
@@ -282,9 +312,9 @@ class GmailUI {
   private currentStep = 0;
 
   private constructor() {
-    // Bind methods to this instance
     this.injectIntoGmail = this.injectIntoGmail.bind(this);
     this.initializeWithChecks();
+    this.setupAuthListener();
   }
 
   static getInstance(): GmailUI {
@@ -292,6 +322,33 @@ class GmailUI {
       GmailUI.instance = new GmailUI();
     }
     return GmailUI.instance;
+  }
+
+  private setupAuthListener() {
+    onAuthStateChanged(this.auth, (user) => {
+      if (user) {
+        debugLog('User is signed in:', user.email);
+        this.updateProgress(1, 'success', 'Authenticated successfully');
+        this.attachEventListeners();
+      } else {
+        debugLog('No user signed in');
+        this.updateProgress(1, 'error', 'Authentication required');
+      }
+    });
+  }
+
+  private async signIn() {
+    try {
+      this.updateProgress(1, 'loading', 'Signing in...');
+      this.provider.addScope('https://www.googleapis.com/auth/gmail.readonly');
+      const result = await signInWithPopup(this.auth, this.provider);
+      debugLog('Sign-in successful:', result.user.email);
+      return true;
+    } catch (error) {
+      console.error('Sign-in error:', error);
+      this.updateProgress(1, 'error', 'Sign-in failed');
+      return false;
+    }
   }
 
   private async initializeWithChecks() {
@@ -308,14 +365,16 @@ class GmailUI {
       // Initialize UI
       this.initializeUI();
 
-      // Attach event listeners
-      this.attachEventListeners();
+      // Check authentication
+      if (!this.auth.currentUser) {
+        this.updateProgress(1, 'loading', 'Authentication required');
+        const signedIn = await this.signIn();
+        if (!signedIn) return;
+      }
 
       // Schedule periodic health checks
       this.startHealthCheckInterval();
 
-      // Update progress to success
-      this.updateProgress(3, 'success', 'Ready to analyze emails!');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       console.error('Mailaid: Initialization failed:', errorMessage);
@@ -325,58 +384,201 @@ class GmailUI {
 
   private startHealthCheckInterval() {
     let consecutiveFailures = 0;
-    let intervalId: number | null = null;
-    
+    const maxRetries = 3;
+    let intervalId: number;
+
     const runHealthCheck = async () => {
-      try {
-        const healthCheck = HealthCheck.getInstance();
-        const status = await healthCheck.runAllChecks();
-        
-        if (!status) {
-          consecutiveFailures++;
-          const healthStatus = healthCheck.getStatus();
-          
-          if (consecutiveFailures >= CONFIG.settings.healthCheck.retries) {
-            // Map health status to user-friendly messages
-            const errorMessages = {
-              network: 'Network connection lost',
-              firebase: 'Firebase connection lost',
-              gmail: 'Gmail interface changed',
-              ui: 'UI integrity compromised'
-            };
+      const healthCheck = HealthCheck.getInstance();
+      const isHealthy = await healthCheck.runAllChecks();
 
-            // Find first failed check and show its message
-            for (const [check, message] of Object.entries(errorMessages)) {
-              if (!healthStatus[check as keyof typeof healthStatus]) {
-                this.updateProgress(2, 'error', message);
-                break;
-              }
-            }
+      if (!isHealthy) {
+        consecutiveFailures++;
+        debugLog(`Health check failed (${consecutiveFailures}/${maxRetries})`);
 
-            // Clear interval after max retries
-            if (intervalId) {
-              clearInterval(intervalId);
-              intervalId = null;
-            }
-          } else {
-            // Retry with exponential backoff
-            const delay = CONFIG.settings.healthCheck.retryDelay * Math.pow(2, consecutiveFailures - 1);
-            setTimeout(runHealthCheck, delay);
-          }
-        } else {
-          consecutiveFailures = 0;
+        const status = healthCheck.getStatus();
+        const messages = {
+          firebase: 'Backend connection issue',
+          gmail: 'Gmail interface not detected',
+          network: 'Network connectivity issue',
+          ui: 'UI integrity compromised'
+        };
+
+        const failedChecks = Object.entries(status)
+          .filter(([_, passed]) => !passed)
+          .map(([check]) => messages[check as keyof typeof messages]);
+
+        this.updateProgress(2, 'error', `Health check failed: ${failedChecks.join(', ')}`);
+
+        if (consecutiveFailures >= maxRetries) {
+          debugLog('Max retries reached, stopping health checks');
+          window.clearInterval(intervalId);
+          return;
         }
-      } catch (error) {
-        debugLog('Health check interval error:', error instanceof Error ? error.message : 'Unknown error');
+
+        // Exponential backoff for retries
+        const delay = Math.min(1000 * Math.pow(2, consecutiveFailures), 30000);
+        debugLog(`Retrying in ${delay}ms`);
+        setTimeout(runHealthCheck, delay);
+      } else {
+        consecutiveFailures = 0;
+        this.updateProgress(2, 'success', 'System healthy');
       }
     };
 
     // Start the interval
     intervalId = window.setInterval(runHealthCheck, CONFIG.settings.healthCheck.interval);
+    debugLog('Health check interval started');
+  }
+
+  private injectIntoGmail = () => {
+    console.log('%c[Mailaid] Starting Gmail button injection', 'background: #FF9800; color: white; padding: 2px 4px; border-radius: 2px;');
+
+    // Find the Gmail search container
+    const searchContainer = document.querySelector('.gb_Re.gb_Ue'); // Gmail's search container
+    console.log('[Mailaid] Search container found:', !!searchContainer, searchContainer);
+
+    if (!searchContainer) {
+      console.log('[Mailaid] Search container not found, retrying in 1s...');
+      setTimeout(() => this.injectIntoGmail(), 1000);
+      return;
+    }
+
+    // Check if Mailaid button already exists
+    const existingButton = document.getElementById('mailaid-toolbar-button');
+    console.log('[Mailaid] Existing button found:', !!existingButton);
+
+    if (existingButton) {
+      console.log('[Mailaid] Button already exists, checking required elements...');
+      const dropdown = document.getElementById('mailaid-dropdown');
+      const modalOverlay = document.querySelector('.mailaid-modal-overlay');
+      if (!dropdown || !modalOverlay) {
+        console.log('[Mailaid] Missing required elements, reinitializing...');
+        existingButton.remove();
+      } else {
+        console.log('[Mailaid] All required elements present, skipping injection');
+        this.toolbarButton = existingButton as HTMLDivElement;
+        this.dropdown = dropdown as HTMLDivElement;
+        this.modalOverlay = modalOverlay as HTMLDivElement;
+        this.modal = modalOverlay.querySelector('.mailaid-modal') as HTMLDivElement;
+        return;
+      }
+    }
+
+    // Create and inject the Mailaid button
+    try {
+      console.log('[Mailaid] Creating new button...');
+      
+      // Create button container
+      const buttonContainer = document.createElement('div');
+      buttonContainer.className = 'mailaid-button-container';
+      
+      // Create toolbar button
+      this.toolbarButton = document.createElement('div');
+      this.toolbarButton.id = 'mailaid-toolbar-button';
+      this.toolbarButton.className = 'mailaid-toolbar-button';
+      this.toolbarButton.setAttribute('role', 'button');
+      this.toolbarButton.setAttribute('aria-label', 'Mailaid Analysis');
+      this.toolbarButton.innerHTML = `
+        <div class="mailaid-button-content">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20">
+            <path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+          </svg>
+          <span class="mailaid-button-text">Analyze</span>
+        </div>
+      `;
+
+      buttonContainer.appendChild(this.toolbarButton);
+
+      // Create dropdown
+      this.dropdown = document.createElement('div');
+      this.dropdown.id = 'mailaid-dropdown';
+      this.dropdown.className = 'mailaid-dropdown';
+      document.body.appendChild(this.dropdown);
+
+      // Create modal overlay
+      this.modalOverlay = document.createElement('div');
+      this.modalOverlay.className = 'mailaid-modal-overlay';
+      document.body.appendChild(this.modalOverlay);
+
+      // Create modal
+      this.modal = document.createElement('div');
+      this.modal.className = 'mailaid-modal';
+      this.modalOverlay.appendChild(this.modal);
+
+      // Add close button to modal
+      const closeButton = document.createElement('button');
+      closeButton.className = 'mailaid-modal-close';
+      closeButton.innerHTML = '×';
+      closeButton.onclick = () => this.closeModal();
+      this.modal.appendChild(closeButton);
+
+      // Add click handlers
+      this.toolbarButton.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleDropdown();
+      });
+
+      // Close dropdown when clicking outside
+      document.addEventListener('click', () => {
+        if (this.dropdown) {
+          this.dropdown.classList.remove('active');
+        }
+      });
+
+      // Insert the button after the search input
+      searchContainer.appendChild(buttonContainer);
+
+      console.log('%c[Mailaid] Button injected successfully', 'background: #4CAF50; color: white; padding: 2px 4px; border-radius: 2px;');
+      
+      // Show initial progress
+      this.updateProgress(0);
+    } catch (error) {
+      console.error('[Mailaid] Error during button injection:', error);
+    }
+  }
+
+  private toggleDropdown() {
+    if (!this.dropdown || !this.toolbarButton) return;
+
+    const isActive = this.dropdown.classList.contains('active');
+    
+    if (!isActive) {
+      // Check authentication before showing dropdown
+      if (!this.auth.currentUser) {
+        this.signIn();
+        return;
+      }
+
+      // Position the dropdown below the button
+      const buttonRect = this.toolbarButton.getBoundingClientRect();
+      this.dropdown.style.top = `${buttonRect.bottom}px`;
+      this.dropdown.style.left = `${buttonRect.left}px`;
+    }
+    
+    this.dropdown.classList.toggle('active');
   }
 
   private updateProgress(step: number, status: 'loading' | 'success' | 'error' = 'loading', message?: string) {
-    if (!this.sidebar) return;
+    if (!this.dropdown) return;
+
+    // Show auth prompt if authentication is required
+    if (step === 1 && status === 'error' && message === 'Authentication required') {
+      this.dropdown.innerHTML = `
+        <div class="mailaid-dropdown-content">
+          <div class="mailaid-auth-prompt">
+            <h3>Sign in Required</h3>
+            <p>Please sign in with your Google account to use Mailaid's email analysis features.</p>
+            <button class="mailaid-signin-button" onclick="this.signIn()">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                <path fill="currentColor" d="M12.545,12.151L12.545,12.151c0,1.054,0.855,1.909,1.909,1.909h3.536c-0.607,1.972-2.101,3.467-4.073,4.073v-1.909c0-1.054-0.855-1.909-1.909-1.909h-3.536c0.607-1.972,2.101-3.467,4.073-4.073V12.151z M12,2C6.477,2,2,6.477,2,12c0,5.523,4.477,10,10,10s10-4.477,10-10C22,6.477,17.523,2,12,2z M12,20c-4.418,0-8-3.582-8-8s3.582-8,8-8s8,3.582,8,8S16.418,20,12,20z"/>
+              </svg>
+              Sign in with Google
+            </button>
+          </div>
+        </div>
+      `;
+      return;
+    }
 
     const steps = this.progressSteps.map((text, index) => {
       if (index < step) {
@@ -398,14 +600,22 @@ class GmailUI {
       }
     }).join('');
 
-    this.sidebar.innerHTML = `
-      <div class="mailaid-section">
-        <h3>Mailaid Setup Progress</h3>
-        <div class="progress-steps">
-          ${steps}
+    this.dropdown.innerHTML = `
+      <div class="mailaid-dropdown-content">
+        <div class="mailaid-section">
+          <h3>Mailaid Setup Progress</h3>
+          <div class="progress-steps">
+            ${steps}
+          </div>
         </div>
       </div>
     `;
+
+    // Update button state
+    if (this.toolbarButton) {
+      this.toolbarButton.classList.toggle('error', status === 'error');
+      this.toolbarButton.classList.toggle('success', status === 'success');
+    }
 
     console.log(`Mailaid: ${message || this.progressSteps[step]}`);
   }
@@ -414,29 +624,56 @@ class GmailUI {
     try {
       debugLog('Starting UI initialization');
       
-      // Create main container
+      // Create main container and root
       this.container = document.createElement('div');
       this.container.id = 'mailaid';
       this.container.className = 'mailaid-container';
-      debugLog('Created main container');
+
+      const root = document.createElement('div');
+      root.id = 'mailaid-root';
+      this.container.appendChild(root);
+
+      // Create header
+      const header = document.createElement('div');
+      header.className = 'mailaid-header';
+      header.innerHTML = '<h2>Mailaid Analysis</h2>';
+      root.appendChild(header);
 
       // Create sidebar
-      this.sidebar = document.createElement('div');
-      this.sidebar.className = 'mailaid-sidebar';
-      this.container.appendChild(this.sidebar);
-      debugLog('Created sidebar');
+      const sidebar = document.createElement('div');
+      sidebar.className = 'mailaid-sidebar';
+      root.appendChild(sidebar);
+
+      // Create toolbar button
+      this.toolbarButton = document.createElement('div');
+      this.toolbarButton.id = 'mailaid-toolbar-button';
+      this.toolbarButton.className = 'mailaid-toolbar-button';
+      this.toolbarButton.setAttribute('role', 'button');
+      this.toolbarButton.setAttribute('aria-label', 'Mailaid Analysis');
+      this.toolbarButton.innerHTML = `
+        <div class="mailaid-button-content">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20">
+            <path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+          </svg>
+          <span class="mailaid-button-text">Analyze</span>
+        </div>
+      `;
+
+      // Create dropdown
+      this.dropdown = document.createElement('div');
+      this.dropdown.id = 'mailaid-dropdown';
+      this.dropdown.className = 'mailaid-dropdown';
+      document.body.appendChild(this.dropdown);
 
       // Create modal overlay
       this.modalOverlay = document.createElement('div');
       this.modalOverlay.className = 'mailaid-modal-overlay';
       document.body.appendChild(this.modalOverlay);
-      debugLog('Created modal overlay');
 
       // Create modal
       this.modal = document.createElement('div');
       this.modal.className = 'mailaid-modal';
       this.modalOverlay.appendChild(this.modal);
-      debugLog('Created modal');
 
       // Add close button to modal
       const closeButton = document.createElement('button');
@@ -445,62 +682,18 @@ class GmailUI {
       closeButton.onclick = () => this.closeModal();
       this.modal.appendChild(closeButton);
 
+      // Add container to document body
+      document.body.appendChild(this.container);
+
       // Show initial progress
       this.updateProgress(0);
-      debugLog('Initial progress set');
+      debugLog('UI initialization complete');
 
       // Force immediate injection
       this.injectIntoGmail();
     } catch (error) {
       console.error('Mailaid: Error initializing UI:', error);
       this.updateProgress(0, 'error', 'Failed to initialize UI');
-    }
-  }
-
-  private injectIntoGmail = () => {
-    console.log('%c[Mailaid] Starting Gmail injection', 'background: #FF9800; color: white; padding: 2px 4px; border-radius: 2px;');
-
-    // Find the right column in Gmail
-    const rightColumn = document.querySelector('[role="complementary"]');
-    console.log('[Mailaid] Right column found:', !!rightColumn);
-
-    if (!rightColumn) {
-      console.log('[Mailaid] Right column not found, retrying in 1s...');
-      setTimeout(() => this.injectIntoGmail(), 1000);
-      return;
-    }
-
-    // Check if Mailaid container already exists
-    const existingContainer = document.getElementById('mailaid');
-    console.log('[Mailaid] Existing container found:', !!existingContainer);
-
-    if (existingContainer) {
-      console.log('[Mailaid] Container already exists, skipping injection');
-      return;
-    }
-
-    // Create and inject the Mailaid container
-    try {
-      if (!this.container) {
-        this.container = document.createElement('div');
-        this.container.id = 'mailaid';
-        this.container.className = 'mailaid-container';
-      }
-
-      this.container.innerHTML = `
-        <div class="mailaid-header">
-          <h2>Mailaid</h2>
-        </div>
-        <div class="mailaid-content">
-          <div id="mailaid-root"></div>
-        </div>
-      `;
-
-      rightColumn.prepend(this.container);
-      console.log('%c[Mailaid] Container injected successfully', 'background: #4CAF50; color: white; padding: 2px 4px; border-radius: 2px;');
-
-    } catch (error) {
-      console.error('[Mailaid] Error during injection:', error);
     }
   }
 
@@ -601,132 +794,57 @@ class GmailUI {
   }
 
   private updateUI(analysis: EmailAnalysisResult) {
-    if (!this.sidebar) return;
+    if (!this.dropdown || !this.modal) return;
 
     try {
       // Update progress to success before showing analysis
       this.updateProgress(2, 'success');
       setTimeout(() => {
-        if (!this.sidebar) return;
+        if (!this.dropdown || !this.modal) return;
         
-        // Clear existing content
-        this.sidebar.innerHTML = '';
+        // Create analysis content
+        const analysisContent = `
+          <div class="mailaid-analysis">
+            <h3>Email Analysis</h3>
+            <div class="analysis-content">
+              ${this.formatAnalysisResults(analysis)}
+            </div>
+          </div>
+        `;
 
-        // Create a container for the button
-        const buttonContainer = document.createElement('div');
-        buttonContainer.style.marginBottom = '16px';
-        buttonContainer.appendChild(this.createOpenModalButton());
-        this.sidebar.appendChild(buttonContainer);
-
-        // Create analysis sections
-        this.createTopicsSection(analysis.topics || []);
-        this.createSentimentSection(analysis.sentiment || { score: 0, magnitude: 0 });
-        this.createActionItemsSection(analysis.actionItems || []);
-        this.createEntitiesSection(analysis.entities || []);
-
-        console.log('Mailaid: Successfully updated analysis UI');
-        this.updateProgress(3, 'success'); // Mark as ready
+        // Update modal content
+        this.modal.innerHTML = analysisContent;
+        this.modalOverlay?.classList.add('active');
       }, 500);
     } catch (error) {
-      console.error('Mailaid: Error updating UI:', error);
-      this.updateProgress(2, 'error', 'Failed to display analysis');
+      console.error('Mailaid: Error updating UI with analysis:', error);
+      this.updateProgress(2, 'error', 'Failed to display analysis results');
     }
   }
 
-  private createTopicsSection(topics: string[]) {
-    const section = document.createElement('div');
-    section.className = 'mailaid-section';
-    section.innerHTML = `
-      <h3>Topics</h3>
-      <ul>
-        ${topics.map(topic => `<li>${topic}</li>`).join('')}
-      </ul>
-    `;
-    this.sidebar?.appendChild(section);
-  }
-
-  private createSentimentSection(sentiment: { score: number; magnitude: number }) {
-    const section = document.createElement('div');
-    section.className = 'mailaid-section';
-    section.innerHTML = `
-      <h3>Sentiment</h3>
-      <div class="sentiment-meter" style="--sentiment: ${sentiment.score}">
-        ${this.getSentimentEmoji(sentiment.score)}
+  private formatAnalysisResults(analysis: EmailAnalysisResult): string {
+    return `
+      <div class="analysis-section">
+        <h4>Summary</h4>
+        <p>${analysis.summary || 'No summary available'}</p>
       </div>
+      ${analysis.insights ? `
+        <div class="analysis-section">
+          <h4>Key Insights</h4>
+          <ul>
+            ${analysis.insights.map((insight: string) => `<li>${insight}</li>`).join('')}
+          </ul>
+        </div>
+      ` : ''}
+      ${analysis.actions ? `
+        <div class="analysis-section">
+          <h4>Suggested Actions</h4>
+          <ul>
+            ${analysis.actions.map((action: string) => `<li>${action}</li>`).join('')}
+          </ul>
+        </div>
+      ` : ''}
     `;
-    this.sidebar?.appendChild(section);
-  }
-
-  private createActionItemsSection(actionItems: string[]) {
-    const section = document.createElement('div');
-    section.className = 'mailaid-section';
-    section.innerHTML = `
-      <h3>Action Items</h3>
-      <ul>
-        ${actionItems.map(item => `
-          <li>
-            <label>
-              <input type="checkbox">
-              <span>${item}</span>
-            </label>
-          </li>
-        `).join('')}
-      </ul>
-    `;
-    this.sidebar?.appendChild(section);
-  }
-
-  private createEntitiesSection(entities: Array<{ name: string; type: string }>) {
-    const section = document.createElement('div');
-    section.className = 'mailaid-section';
-    section.innerHTML = `
-      <h3>Key Entities</h3>
-      <ul>
-        ${entities.map(entity => `
-          <li class="entity-${entity.type.toLowerCase()}">${entity.name}</li>
-        `).join('')}
-      </ul>
-    `;
-    this.sidebar?.appendChild(section);
-  }
-
-  private getSentimentEmoji(score: number): string {
-    if (score > 0.5) return '😊';
-    if (score > 0) return '🙂';
-    if (score === 0) return '😐';
-    if (score > -0.5) return '🙁';
-    return '😞';
-  }
-
-  private createOpenModalButton() {
-    const button = document.createElement('button');
-    button.className = 'mailaid-button';
-    button.innerHTML = `
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-        <line x1="3" y1="9" x2="21" y2="9"></line>
-        <line x1="9" y1="21" x2="9" y2="9"></line>
-      </svg>
-      Open in Modal
-    `;
-    button.onclick = () => this.openModal();
-    return button;
-  }
-
-  private openModal() {
-    if (this.modalOverlay) {
-      this.modalOverlay.classList.add('active');
-      // Clone the current sidebar content into the modal
-      if (this.sidebar && this.modal) {
-        this.modal.innerHTML = '';
-        const closeButton = document.createElement('button');
-        closeButton.className = 'mailaid-modal-close';
-        closeButton.innerHTML = '×';
-        closeButton.onclick = () => this.closeModal();
-        this.modal.appendChild(closeButton);
-        this.modal.appendChild(this.sidebar.cloneNode(true));
-      }
-    }
   }
 
   private closeModal() {
@@ -735,76 +853,3 @@ class GmailUI {
     }
   }
 }
-
-// Initialize Gmail integration with retry mechanism
-function initializeGmailIntegration(retryCount = 0) {
-  const MAX_RETRIES = 10;
-  const RETRY_DELAY = 1000; // 1 second
-
-  try {
-    debugLog(`Attempting initialization (attempt ${retryCount + 1}/${MAX_RETRIES})`);
-    
-    // Wait for Gmail to be fully loaded
-    if (document.readyState === 'complete') {
-      debugLog('Document is ready, checking for Gmail interface...');
-      
-      // Look for Gmail's main container
-      const mainContent = document.querySelector('[role="main"]');
-      const rightColumn = document.querySelector('[role="complementary"]');
-      
-      if (mainContent && rightColumn) {
-        debugLog('Gmail interface detected, initializing...');
-        GmailUI.getInstance();
-      } else {
-        if (retryCount < MAX_RETRIES) {
-          debugLog('Gmail interface not ready, will retry...');
-          setTimeout(() => initializeGmailIntegration(retryCount + 1), RETRY_DELAY);
-        } else {
-          console.error('%c[Mailaid] Failed to initialize after maximum retries', 'background: #f44336; color: white; padding: 2px 4px; border-radius: 2px;');
-        }
-      }
-    } else {
-      debugLog('Document not ready, waiting...');
-      setTimeout(() => initializeGmailIntegration(retryCount), RETRY_DELAY);
-    }
-  } catch (error) {
-    console.error('[Mailaid] Error during initialization:', error);
-  }
-}
-
-// Start initialization immediately and also listen for DOM ready
-debugLog('Starting Mailaid initialization');
-initializeGmailIntegration();
-
-// Also initialize when DOM is ready to ensure we don't miss anything
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    debugLog('DOM Content Loaded event fired');
-    initializeGmailIntegration();
-  });
-}
-
-// Also try to initialize when the URL changes (Gmail is a SPA)
-let lastUrl = location.href;
-new MutationObserver(() => {
-  const url = location.href;
-  if (url !== lastUrl) {
-    lastUrl = url;
-    debugLog('URL changed, attempting reinitialization');
-    initializeGmailIntegration();
-  }
-}).observe(document, { subtree: true, childList: true });
-
-// Listen for messages from background script
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.type === 'ANALYSIS_UPDATED') {
-    // Update UI with new analysis
-    const ui = document.querySelector('#mailaid');
-    if (ui) {
-      // Update the UI with new analysis data
-      // This will be handled by the GmailUI instance
-      console.log('Mailaid: Received analysis update');
-    }
-  }
-  return true;
-});

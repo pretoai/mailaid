@@ -6,16 +6,22 @@ const webpack = require('webpack');
 require('dotenv').config();
 
 // Load environment variables
-const firebaseConfig = {
-  FIREBASE_API_KEY: process.env.FIREBASE_API_KEY || process.env.REACT_APP_FIREBASE_API_KEY,
-  FIREBASE_AUTH_DOMAIN: process.env.FIREBASE_AUTH_DOMAIN || process.env.REACT_APP_FIREBASE_AUTH_DOMAIN,
-  FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || process.env.REACT_APP_FIREBASE_PROJECT_ID,
-  FIREBASE_STORAGE_BUCKET: process.env.FIREBASE_STORAGE_BUCKET || process.env.REACT_APP_FIREBASE_STORAGE_BUCKET,
-  FIREBASE_MESSAGING_SENDER_ID: process.env.FIREBASE_MESSAGING_SENDER_ID || process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID,
-  FIREBASE_APP_ID: process.env.FIREBASE_APP_ID || process.env.REACT_APP_FIREBASE_APP_ID,
+const envVars = {
+  'process.env.REACT_APP_FIREBASE_API_KEY': JSON.stringify(process.env.REACT_APP_FIREBASE_API_KEY),
+  'process.env.REACT_APP_FIREBASE_AUTH_DOMAIN': JSON.stringify(process.env.REACT_APP_FIREBASE_AUTH_DOMAIN),
+  'process.env.REACT_APP_FIREBASE_PROJECT_ID': JSON.stringify(process.env.REACT_APP_FIREBASE_PROJECT_ID),
+  'process.env.REACT_APP_FIREBASE_STORAGE_BUCKET': JSON.stringify(process.env.REACT_APP_FIREBASE_STORAGE_BUCKET),
+  'process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID': JSON.stringify(process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID),
+  'process.env.REACT_APP_FIREBASE_APP_ID': JSON.stringify(process.env.REACT_APP_FIREBASE_APP_ID),
+  'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || 'development'),
 };
 
-console.log('Firebase Environment Variables:', firebaseConfig);
+console.log('Environment Variables:', {
+  FIREBASE_API_KEY: process.env.REACT_APP_FIREBASE_API_KEY,
+  FIREBASE_AUTH_DOMAIN: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN,
+  FIREBASE_PROJECT_ID: process.env.REACT_APP_FIREBASE_PROJECT_ID,
+  NODE_ENV: process.env.NODE_ENV,
+});
 
 module.exports = {
   entry: {
@@ -88,7 +94,6 @@ module.exports = {
     }),
     new MiniCssExtractPlugin({
       filename: (pathData) => {
-        // For content scripts, maintain the same directory structure
         return pathData.chunk.name.includes('content-scripts/') 
           ? '[name].css'
           : 'styles/[name].css';
@@ -116,12 +121,7 @@ module.exports = {
         },
       ],
     }),
-    new webpack.DefinePlugin({
-      'process.env': JSON.stringify({
-        ...firebaseConfig,
-        NODE_ENV: process.env.NODE_ENV || 'development'
-      }),
-    }),
+    new webpack.DefinePlugin(envVars),
   ],
   devtool: 'source-map',
   mode: 'development',

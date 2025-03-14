@@ -8,13 +8,20 @@ import { EmailAnalysis } from './email-analysis';
 
 // Initialize Firebase with config from environment variables
 const firebaseConfig: FirebaseOptions = {
-  apiKey: process.env.FIREBASE_API_KEY,
-  authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.FIREBASE_PROJECT_ID,
-  storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.FIREBASE_APP_ID
+  apiKey: process.env.REACT_APP_FIREBASE_API_KEY,
+  authDomain: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.REACT_APP_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.REACT_APP_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.REACT_APP_FIREBASE_APP_ID
 };
+
+// Add debug logging
+console.log('Initializing Firebase with config:', {
+  apiKey: process.env.REACT_APP_FIREBASE_API_KEY ? '**exists**' : '**missing**',
+  authDomain: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN ? '**exists**' : '**missing**',
+  projectId: process.env.REACT_APP_FIREBASE_PROJECT_ID ? '**exists**' : '**missing**',
+});
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
@@ -44,15 +51,35 @@ if (process.env.NODE_ENV === 'development') {
   console.log('Running in production mode');
 }
 
-// Google Auth Provider
+// Google Auth Provider with Gmail scopes
 const googleProvider = new GoogleAuthProvider();
-googleProvider.addScope('https://www.googleapis.com/auth/gmail.readonly');
-googleProvider.addScope('https://www.googleapis.com/auth/gmail.modify');
+// Basic profile info
+googleProvider.addScope('profile');
+googleProvider.addScope('email');
+// Gmail specific scopes
+googleProvider.addScope('https://www.googleapis.com/auth/gmail.readonly'); // Read all emails
+googleProvider.addScope('https://www.googleapis.com/auth/gmail.modify');   // Modify emails (labels, trash, etc.)
+googleProvider.addScope('https://www.googleapis.com/auth/gmail.labels');   // Manage labels
+googleProvider.addScope('https://www.googleapis.com/auth/gmail.metadata'); // Read email metadata
+
+// Set custom parameters to specify what we're requesting access to
+googleProvider.setCustomParameters({
+  prompt: 'consent', // Always show consent screen
+  access_type: 'offline', // Get refresh token for long term access
+});
 
 // Authentication functions
 export const signInWithGoogle = async (): Promise<User> => {
   try {
     const result = await signInWithPopup(auth, googleProvider);
+    
+    // Get the access token for Gmail API calls
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (credential?.accessToken) {
+      // Store the access token for later use with Gmail API
+      localStorage.setItem('gmail_access_token', credential.accessToken);
+    }
+    
     return result.user;
   } catch (error) {
     console.error('Error signing in with Google:', error);

@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.user = exports.search = exports.knowledge = exports.email = exports.backup = void 0;
+exports.user = exports.search = exports.knowledge = exports.email = exports.backup = exports.healthCheck = void 0;
 const backup_1 = require("./functions/backup");
 const emailAnalysis_1 = require("./functions/emailAnalysis");
 const knowledgeBase_1 = require("./functions/knowledgeBase");
 const searchOperations_1 = require("./functions/searchOperations");
 const userManagement_1 = require("./functions/userManagement");
-// Export all functions
+const healthCheck_1 = require("./functions/healthCheck");
+Object.defineProperty(exports, "healthCheck", { enumerable: true, get: function () { return healthCheck_1.healthCheck; } });
 exports.backup = {
     create: backup_1.backupFunctions.createBackup,
     list: backup_1.backupFunctions.listBackups,

@@ -28,8 +28,7 @@ export interface EmailEntity {
 }
 
 export interface EmailAnalysisResult {
-  topics: string[];
-  sentiment: EmailSentiment;
-  actionItems: string[];
-  entities: EmailEntity[];
+  summary: string;
+  insights?: string[];
+  actions?: string[];
 } 
