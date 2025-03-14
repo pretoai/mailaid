@@ -1,11 +1,21 @@
 "use client"
 
+import React from "react"
 import { useState } from "react"
 import { Search, Mic, Settings, HelpCircle, ExternalLink, Clock, Lightbulb, FileText, Users } from "lucide-react"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Button } from "@/components/ui/button"
+import { Button, ButtonProps } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+
+interface CustomButtonProps extends ButtonProps {
+  variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
+  size?: 'default' | 'sm' | 'lg' | 'icon';
+}
+
+const CustomButton: React.FC<CustomButtonProps> = ({ children, ...props }) => {
+  return <Button {...props}>{children}</Button>
+}
 
 export default function GmailCognitiveAssistant() {
   const [searchQuery, setSearchQuery] = useState("")
@@ -23,9 +33,9 @@ export default function GmailCognitiveAssistant() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
-          <Button variant="ghost" size="icon" className="absolute right-1 top-1/2 transform -translate-y-1/2">
+          <CustomButton variant="ghost" size="icon" className="absolute right-1 top-1/2 transform -translate-y-1/2">
             <Mic className="h-4 w-4 text-gray-400" />
-          </Button>
+          </CustomButton>
         </div>
       </div>
 
@@ -146,17 +156,17 @@ export default function GmailCognitiveAssistant() {
       {/* Footer */}
       <div className="p-3 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between bg-gray-50 dark:bg-gray-900">
         <div className="flex items-center space-x-2">
-          <Button variant="ghost" size="icon" title="Settings">
+          <CustomButton variant="ghost" size="icon" title="Settings">
             <Settings className="h-4 w-4 text-gray-500" />
-          </Button>
-          <Button variant="ghost" size="icon" title="Tips">
+          </CustomButton>
+          <CustomButton variant="ghost" size="icon" title="Tips">
             <HelpCircle className="h-4 w-4 text-gray-500" />
-          </Button>
+          </CustomButton>
         </div>
-        <Button variant="ghost" size="sm" className="text-xs flex items-center gap-1" title="Expand View">
+        <CustomButton variant="ghost" size="sm" className="text-xs flex items-center gap-1" title="Expand View">
           <span>Expand View</span>
           <ExternalLink className="h-3 w-3" />
-        </Button>
+        </CustomButton>
       </div>
     </div>
   )

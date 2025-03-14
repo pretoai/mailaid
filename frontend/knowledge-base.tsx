@@ -1,10 +1,22 @@
 "use client"
 
+import React from "react"
 import { useState } from "react"
 import { Search, Plus, RefreshCw, Settings, FolderOpen, FileText, BarChart3, Users } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button, ButtonProps } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+
+// Extend ButtonProps to include variant and size
+interface CustomButtonProps extends ButtonProps {
+  variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
+  size?: 'default' | 'sm' | 'lg' | 'icon';
+}
+
+// Update Button component to use CustomButtonProps
+const CustomButton: React.FC<CustomButtonProps> = ({ children, ...props }) => {
+  return <Button {...props}>{children}</Button>
+}
 
 export default function KnowledgeBase() {
   const [searchQuery, setSearchQuery] = useState("")
@@ -69,9 +81,9 @@ export default function KnowledgeBase() {
                 <li>Timeline: 3-5 business days typical</li>
                 <li>Submission deadline: 15th each month</li>
               </ul>
-              <Button variant="ghost" size="sm" className="text-xs mt-2">
+              <CustomButton variant="ghost" size="sm" className="text-xs mt-2">
                 [Expand]
-              </Button>
+              </CustomButton>
             </div>
           </div>
         </TabsContent>
@@ -94,9 +106,9 @@ export default function KnowledgeBase() {
                 <li>Next milestone: Layout approval (3/20)</li>
                 <li>Your action items: Review copy by 3/18</li>
               </ul>
-              <Button variant="ghost" size="sm" className="text-xs mt-2">
+              <CustomButton variant="ghost" size="sm" className="text-xs mt-2">
                 [Expand]
-              </Button>
+              </CustomButton>
             </div>
           </div>
         </TabsContent>
@@ -119,9 +131,9 @@ export default function KnowledgeBase() {
                 <li>Deadline: March 31</li>
                 <li>Your input needed on: Sales figures</li>
               </ul>
-              <Button variant="ghost" size="sm" className="text-xs mt-2">
+              <CustomButton variant="ghost" size="sm" className="text-xs mt-2">
                 [Expand]
-              </Button>
+              </CustomButton>
             </div>
           </div>
         </TabsContent>
@@ -136,18 +148,18 @@ export default function KnowledgeBase() {
 
       {/* Footer */}
       <div className="p-3 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between bg-gray-50 dark:bg-gray-900">
-        <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+        <CustomButton variant="outline" size="sm" className="text-xs flex items-center gap-1">
           <Plus className="h-3 w-3" />
           <span>New Entry</span>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+        </CustomButton>
+        <CustomButton variant="outline" size="sm" className="text-xs flex items-center gap-1">
           <RefreshCw className="h-3 w-3" />
           <span>Refresh</span>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+        </CustomButton>
+        <CustomButton variant="outline" size="sm" className="text-xs flex items-center gap-1">
           <Settings className="h-3 w-3" />
           <span>Configure</span>
-        </Button>
+        </CustomButton>
       </div>
     </div>
   )

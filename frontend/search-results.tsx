@@ -1,10 +1,20 @@
 "use client"
 
+import React from "react"
 import { useState } from "react"
 import { Search, Mic, Clock, Users, FileText, Save, RefreshCw, BarChart } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button, ButtonProps } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
+
+interface CustomButtonProps extends ButtonProps {
+  variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
+  size?: 'default' | 'sm' | 'lg' | 'icon';
+}
+
+const CustomButton: React.FC<CustomButtonProps> = ({ children, ...props }) => {
+  return <Button {...props}>{children}</Button>
+}
 
 export default function SearchResults() {
   const [searchQuery, setSearchQuery] = useState("budget approval process")
@@ -22,9 +32,9 @@ export default function SearchResults() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
-          <Button variant="ghost" size="icon" className="absolute right-1 top-1/2 transform -translate-y-1/2">
+          <CustomButton variant="ghost" size="icon" className="absolute right-1 top-1/2 transform -translate-y-1/2">
             <Mic className="h-4 w-4 text-gray-400" />
-          </Button>
+          </CustomButton>
         </div>
       </div>
 
@@ -47,18 +57,18 @@ export default function SearchResults() {
       {/* Filters */}
       <div className="flex items-center gap-2 px-4 py-3 text-sm">
         <span className="text-gray-500">Filters:</span>
-        <Button variant="outline" size="sm" className="h-7 text-xs flex items-center gap-1">
+        <CustomButton variant="outline" size="sm" className="h-7 text-xs flex items-center gap-1">
           <Clock className="h-3 w-3" />
           <span>Timeline</span>
-        </Button>
-        <Button variant="outline" size="sm" className="h-7 text-xs flex items-center gap-1">
+        </CustomButton>
+        <CustomButton variant="outline" size="sm" className="h-7 text-xs flex items-center gap-1">
           <Users className="h-3 w-3" />
           <span>People</span>
-        </Button>
-        <Button variant="outline" size="sm" className="h-7 text-xs flex items-center gap-1">
+        </CustomButton>
+        <CustomButton variant="outline" size="sm" className="h-7 text-xs flex items-center gap-1">
           <FileText className="h-3 w-3" />
           <span>Type</span>
-        </Button>
+        </CustomButton>
       </div>
 
       {/* Results List */}
@@ -132,18 +142,18 @@ export default function SearchResults() {
 
       {/* Footer */}
       <div className="p-3 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between bg-gray-50 dark:bg-gray-900">
-        <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+        <CustomButton variant="outline" size="sm" className="text-xs flex items-center gap-1">
           <Save className="h-3 w-3" />
           <span>Save Search</span>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+        </CustomButton>
+        <CustomButton variant="outline" size="sm" className="text-xs flex items-center gap-1">
           <RefreshCw className="h-3 w-3" />
           <span>Refine</span>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+        </CustomButton>
+        <CustomButton variant="outline" size="sm" className="text-xs flex items-center gap-1">
           <BarChart className="h-3 w-3" />
           <span>Visualize</span>
-        </Button>
+        </CustomButton>
       </div>
     </div>
   )

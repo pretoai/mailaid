@@ -9,21 +9,27 @@
     "shell": "npm run build && firebase functions:shell",
     "start": "npm run shell",
     "deploy": "firebase deploy --only functions",
-    "logs": "firebase functions:log"
+    "logs": "firebase functions:log",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage"
   },
   "engines": {
     "node": "18"
   },
   "dependencies": {
+    "@firebasegen/default-connector": "file:dataconnect-generated/js/default-connector",
     "@google-cloud/language": "^6.1.1",
-    "firebase": "^11.4.0",
     "firebase-admin": "^11.11.1",
     "firebase-functions": "^4.5.0",
     "openai": "^4.24.1"
   },
   "devDependencies": {
+    "@types/jest": "^29.5.11",
     "@types/node": "^18.11.9",
     "firebase-functions-test": "^3.1.0",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.1.1",
     "typescript": "^5.3.3"
   },
   "private": true

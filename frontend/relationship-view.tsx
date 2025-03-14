@@ -1,8 +1,18 @@
 "use client"
 
+import React from "react"
 import { Save, Printer, Search } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button, ButtonProps } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
+
+interface CustomButtonProps extends ButtonProps {
+  variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
+  size?: 'default' | 'sm' | 'lg' | 'icon';
+}
+
+const CustomButton: React.FC<CustomButtonProps> = ({ children, ...props }) => {
+  return <Button {...props}>{children}</Button>
+}
 
 export default function RelationshipView() {
   return (
@@ -95,18 +105,18 @@ export default function RelationshipView() {
 
       {/* Footer */}
       <div className="p-3 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between bg-gray-50 dark:bg-gray-900">
-        <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+        <CustomButton variant="outline" size="sm" className="text-xs flex items-center gap-1">
           <Save className="h-3 w-3" />
           <span>Save View</span>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+        </CustomButton>
+        <CustomButton variant="outline" size="sm" className="text-xs flex items-center gap-1">
           <Printer className="h-3 w-3" />
           <span>Export</span>
-        </Button>
-        <Button variant="outline" size="sm" className="text-xs flex items-center gap-1">
+        </CustomButton>
+        <CustomButton variant="outline" size="sm" className="text-xs flex items-center gap-1">
           <Search className="h-3 w-3" />
           <span>Focus Person</span>
-        </Button>
+        </CustomButton>
       </div>
     </div>
   )

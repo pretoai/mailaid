@@ -1,0 +1,77 @@
+{
+  "budgetAlerts": [
+    {
+      "name": "Monthly Budget Alert",
+      "amount": 50,
+      "currency": "USD",
+      "thresholds": [
+        {
+          "percent": 50,
+          "type": "FORECASTED_SPEND"
+        },
+        {
+          "percent": 90,
+          "type": "CURRENT_SPEND"
+        },
+        {
+          "percent": 100,
+          "type": "CURRENT_SPEND"
+        }
+      ],
+      "notificationChannels": [
+        {
+          "type": "email",
+          "address": "admin@mailaid.app"
+        },
+        {
+          "type": "pubsub",
+          "topic": "projects/mailaid-app/topics/budget-alerts"
+        }
+      ],
+      "services": [
+        "cloudfunctions.googleapis.com",
+        "firestore.googleapis.com",
+        "storage.googleapis.com"
+      ]
+    },
+    {
+      "name": "Daily Function Execution Alert",
+      "amount": 5,
+      "currency": "USD",
+      "thresholds": [
+        {
+          "percent": 80,
+          "type": "FORECASTED_SPEND"
+        },
+        {
+          "percent": 100,
+          "type": "CURRENT_SPEND"
+        }
+      ],
+      "notificationChannels": [
+        {
+          "type": "email",
+          "address": "admin@mailaid.app"
+        }
+      ],
+      "services": [
+        "cloudfunctions.googleapis.com"
+      ]
+    }
+  ],
+  "budgetFilters": {
+    "projects": ["mailaid-app"],
+    "creditTypes": ["ALL_CREDITS"],
+    "services": {
+      "cloudfunctions.googleapis.com": {
+        "skus": ["Cloud Functions Invocations", "Cloud Functions GB-seconds"]
+      },
+      "firestore.googleapis.com": {
+        "skus": ["Cloud Firestore Document Reads", "Cloud Firestore Document Writes"]
+      },
+      "storage.googleapis.com": {
+        "skus": ["Storage Standard Storage", "Storage Standard Class A Operations"]
+      }
+    }
+  }
+} 

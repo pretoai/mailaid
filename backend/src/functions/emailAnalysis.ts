@@ -1,165 +1,179 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
-import { LanguageServiceClient, protos } from '@google-cloud/language';
-import { OpenAI } from 'openai';
-import { extractEntities, extractTopics } from '../utils/textAnalysis';
-import { EmailAnalysisResult, ProcessedEmail } from '../types';
+import { LanguageServiceClient } from '@google-cloud/language';
+import { handleError } from '../utils/errorHandling';
+import { getRuntimeOptions } from '../config';
+import { RateLimitService } from '../utils/rateLimit';
+import { TextAnalysisService } from '../utils/textAnalysis';
 
-const language = new LanguageServiceClient();
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+interface ProcessedEmail {
+  content: string;
+  metadata: {
+    id: string;
+    subject: string;
+    from: string;
+    to: string[];
+    date: string;
+  };
+}
+
+interface EmailAnalysisResult {
+  emailId: string;
+  userId: string;
+  content: string;
+  metadata: {
+    subject: string;
+    from: string;
+    to: string[];
+    date: string;
+  };
+  analysis: {
+    sentiment: string;
+    topics: string[];
+    entities: Array<{ name: string; type: string }>;
+  };
+  createdAt: FirebaseFirestore.Timestamp;
+}
+
+const languageClient = new LanguageServiceClient();
+const rateLimitService = new RateLimitService();
+const textAnalysisService = new TextAnalysisService(languageClient);
 
 export const emailAnalysis = {
   // Analyze new email
-  analyzeNewEmail: functions.https.onCall(async (data: ProcessedEmail, context: functions.https.CallableContext) => {
-    if (!context.auth) {
-      throw new functions.https.HttpsError(
-        'unauthenticated',
-        'Authentication required'
-      );
-    }
-
-    try {
-      const { content, metadata } = data;
-      
-      // Perform parallel analysis
-      const [
-        entityAnalysis,
-        topicAnalysis,
-        sentimentAnalysis,
-        actionItems
-      ] = await Promise.all([
-        extractEntities(content, language),
-        extractTopics(content),
-        analyzeSentiment(content),
-        extractActionItems(content)
-      ]);
-
-      const analysisResult: EmailAnalysisResult = {
-        emailId: metadata.id,
-        userId: context.auth.uid,
-        timestamp: admin.firestore.FieldValue.serverTimestamp(),
-        entities: entityAnalysis,
-        topics: topicAnalysis,
-        sentiment: sentimentAnalysis,
-        actionItems: actionItems,
-        metadata: metadata
-      };
-
-      // Store analysis results
-      await admin.firestore()
-        .collection('emailAnalysis')
-        .doc(metadata.id)
-        .set(analysisResult);
-
-      return analysisResult;
-    } catch (error) {
-      console.error('Email analysis error:', error);
-      throw new functions.https.HttpsError(
-        'internal',
-        'Error analyzing email'
-      );
-    }
-  }),
-
-  // Batch analyze emails
-  batchAnalyze: functions.https.onCall(async (data: { emails: ProcessedEmail[] }, context: functions.https.CallableContext) => {
-    if (!context.auth) {
-      throw new functions.https.HttpsError(
-        'unauthenticated',
-        'Authentication required'
-      );
-    }
-
-    try {
-      const analysisPromises = data.emails.map(email => 
-        emailAnalysis.analyzeNewEmail(email, context)
-      );
-
-      return await Promise.all(analysisPromises);
-    } catch (error) {
-      console.error('Batch analysis error:', error);
-      throw new functions.https.HttpsError(
-        'internal',
-        'Error in batch analysis'
-      );
-    }
-  }),
-
-  // Update existing analysis
-  updateAnalysis: functions.firestore
-    .document('emails/{emailId}')
-    .onWrite(async (change: functions.Change<functions.firestore.DocumentSnapshot>, context: functions.EventContext) => {
-      const newData = change.after.data();
-      const oldData = change.before.data();
-
-      // Skip if content hasn't changed
-      if (newData?.content === oldData?.content) {
-        return null;
+  analyzeNewEmail: functions
+    .runWith(getRuntimeOptions('emailAnalysis'))
+    .https.onCall(async (data: ProcessedEmail, context) => {
+      if (!context.auth) {
+        throw new functions.https.HttpsError(
+          'unauthenticated',
+          'Authentication required'
+        );
       }
 
       try {
-        const analysisResult = await emailAnalysis.analyzeNewEmail({
-          content: newData?.content || '',
-          metadata: {
-            id: context.params.emailId,
-            ...newData?.metadata
-          }
-        }, { auth: { uid: newData?.userId } } as functions.https.CallableContext);
+        // Check rate limit
+        const isLimited = await rateLimitService.checkRateLimit(
+          context.auth.uid,
+          'emailAnalysis'
+        );
 
-        return analysisResult;
+        if (isLimited) {
+          throw new functions.https.HttpsError(
+            'resource-exhausted',
+            'Rate limit exceeded'
+          );
+        }
+
+        // Validate input
+        if (!data.content || !data.metadata?.id) {
+          throw new functions.https.HttpsError(
+            'invalid-argument',
+            'Invalid email data'
+          );
+        }
+
+        // Analyze text
+        const analysis = await textAnalysisService.analyzeText(data.content);
+
+        // Store results
+        const result: EmailAnalysisResult = {
+          emailId: data.metadata.id,
+          userId: context.auth.uid,
+          content: data.content,
+          metadata: data.metadata,
+          analysis: {
+            sentiment: analysis.sentiment,
+            topics: analysis.topics,
+            entities: analysis.entities
+          },
+          createdAt: admin.firestore.Timestamp.now()
+        };
+
+        await admin
+          .firestore()
+          .collection('emailAnalysis')
+          .doc(data.metadata.id)
+          .set(result);
+
+        return result;
       } catch (error) {
-        console.error('Analysis update error:', error);
-        return null;
+        throw handleError(error as Error);
+      }
+    }),
+
+  // Batch analyze emails
+  batchAnalyze: functions
+    .runWith(getRuntimeOptions('batchAnalysis'))
+    .https.onCall(async (data: { emails: ProcessedEmail[] }, context) => {
+      if (!context.auth) {
+        throw new functions.https.HttpsError(
+          'unauthenticated',
+          'Authentication required'
+        );
+      }
+
+      try {
+        if (!Array.isArray(data.emails) || data.emails.length === 0) {
+          throw new functions.https.HttpsError(
+            'invalid-argument',
+            'Invalid input'
+          );
+        }
+
+        const results: EmailAnalysisResult[] = [];
+        const batch = admin.firestore().batch();
+
+        for (const email of data.emails) {
+          const analysis = await textAnalysisService.analyzeText(email.content);
+
+          const result: EmailAnalysisResult = {
+            emailId: email.metadata.id,
+            userId: context.auth.uid,
+            content: email.content,
+            metadata: email.metadata,
+            analysis: {
+              sentiment: analysis.sentiment,
+              topics: analysis.topics,
+              entities: analysis.entities
+            },
+            createdAt: admin.firestore.Timestamp.now()
+          };
+
+          const docRef = admin
+            .firestore()
+            .collection('emailAnalysis')
+            .doc(email.metadata.id);
+
+          batch.set(docRef, result);
+          results.push(result);
+        }
+
+        await batch.commit();
+        return results;
+      } catch (error) {
+        throw handleError(error as Error);
+      }
+    }),
+
+  // Get rate limit status
+  getRateLimit: functions
+    .runWith(getRuntimeOptions('default'))
+    .https.onCall(async (data, context) => {
+      if (!context.auth) {
+        throw new functions.https.HttpsError(
+          'unauthenticated',
+          'Authentication required'
+        );
+      }
+
+      try {
+        return await rateLimitService.getRateLimitStatus(
+          context.auth.uid,
+          'emailAnalysis'
+        );
+      } catch (error) {
+        throw handleError(error as Error);
       }
     })
-};
-
-// Helper function for sentiment analysis
-async function analyzeSentiment(content: string): Promise<{ score: number; magnitude: number }> {
-  try {
-    const [result] = await language.analyzeSentiment({
-      document: {
-        content,
-        type: 'PLAIN_TEXT' as const
-      }
-    });
-
-    return {
-      score: result.documentSentiment?.score || 0,
-      magnitude: result.documentSentiment?.magnitude || 0
-    };
-  } catch (error) {
-    console.error('Sentiment analysis error:', error);
-    return { score: 0, magnitude: 0 };
-  }
-}
-
-// Helper function for action item extraction using OpenAI
-async function extractActionItems(content: string): Promise<string[]> {
-  try {
-    const response = await openai.chat.completions.create({
-      model: "gpt-4",
-      messages: [
-        {
-          role: "system",
-          content: "Extract action items and tasks from the following email content. Return them as a concise list."
-        },
-        {
-          role: "user",
-          content
-        }
-      ],
-      temperature: 0.3,
-      max_tokens: 150
-    });
-
-    const actionItemsText = response.choices[0]?.message?.content || '';
-    return actionItemsText
-      .split('\n')
-      .filter((item: string) => item.trim().length > 0)
-      .map((item: string) => item.replace(/^[-*]\s*/, '').trim());
-  } catch (error) {
-    console.error('Action item extraction error:', error);
-    return [];
-  }
-} 
+}; 
