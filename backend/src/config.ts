@@ -1,5 +1,3 @@
-import * as functions from 'firebase-functions';
-
 interface Config {
   functions: {
     timeouts: {
@@ -9,17 +7,12 @@ interface Config {
       restore: number;
       default: number;
     };
-    memory: {
-      emailAnalysis: functions.RuntimeOptions['memory'];
-      batchAnalysis: functions.RuntimeOptions['memory'];
-      backup: functions.RuntimeOptions['memory'];
-      restore: functions.RuntimeOptions['memory'];
-      default: functions.RuntimeOptions['memory'];
-    };
-    retries: {
-      maxAttempts: number;
-      backoffFactor: number;
-    };
+  };
+  storage: {
+    bucketName: string;
+  };
+  logging: {
+    retentionDays: number;
   };
   cache: {
     defaultTTL: number;
@@ -30,34 +23,23 @@ interface Config {
     allowedOrigins: string[];
     maxPayloadSize: number;
   };
-  logging: {
-    retentionDays: number;
-  };
-  storage: {
-    bucketName: string;
-  };
 }
 
 export const config: Config = {
   functions: {
     timeouts: {
-      emailAnalysis: 120, // 2 minutes
-      batchAnalysis: 300, // 5 minutes
+      emailAnalysis: 540, // 9 minutes
+      batchAnalysis: 540, // 9 minutes
       backup: 540,        // 9 minutes
       restore: 540,       // 9 minutes
-      default: 60         // 1 minute
+      default: 300,       // 5 minutes
     },
-    memory: {
-      emailAnalysis: '1GB',
-      batchAnalysis: '2GB',
-      backup: '2GB',
-      restore: '2GB',
-      default: '256MB'
-    },
-    retries: {
-      maxAttempts: 3,
-      backoffFactor: 1.5
-    }
+  },
+  storage: {
+    bucketName: 'mailaid-ce.appspot.com',
+  },
+  logging: {
+    retentionDays: 30,
   },
   cache: {
     defaultTTL: 3600,    // 1 hour
@@ -70,20 +52,10 @@ export const config: Config = {
       'https://mailaid.app'
     ],
     maxPayloadSize: 10 * 1024 * 1024 // 10MB
-  },
-  logging: {
-    retentionDays: 30
-  },
-  storage: {
-    bucketName: process.env.FIREBASE_STORAGE_BUCKET || 'mailaid-app.appspot.com'
   }
 };
 
-// Runtime options for functions
-export const getRuntimeOptions = (functionName: keyof Config['functions']['timeouts']): functions.RuntimeOptions => ({
-  timeoutSeconds: config.functions.timeouts[functionName] || config.functions.timeouts.default,
-  memory: config.functions.memory[functionName] || config.functions.memory.default,
-  failurePolicy: true,
-  minInstances: 0,
-  maxInstances: 10
+export const getRuntimeOptions = (functionName: keyof Config['functions']['timeouts']) => ({
+  timeoutSeconds: config.functions.timeouts[functionName],
+  memory: '1GiB' as const
 }); 

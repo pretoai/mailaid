@@ -20,12 +20,31 @@ module.exports = {
     rules: [
       {
         test: /\.(ts|tsx)$/,
-        use: 'ts-loader',
+        use: [
+          {
+            loader: 'ts-loader',
+            options: {
+              transpileOnly: true,
+              compilerOptions: {
+                jsx: 'react-jsx'
+              }
+            }
+          }
+        ],
         exclude: /node_modules/
       },
       {
         test: /\.css$/,
-        use: ['style-loader', 'css-loader', 'postcss-loader']
+        use: [
+          'style-loader',
+          {
+            loader: 'css-loader',
+            options: {
+              importLoaders: 1
+            }
+          },
+          'postcss-loader'
+        ]
       },
       {
         test: /\.(png|jpg|jpeg|gif|svg)$/,
@@ -36,7 +55,8 @@ module.exports = {
   resolve: {
     extensions: ['.ts', '.tsx', '.js', '.jsx'],
     alias: {
-      '@': path.resolve(__dirname, './')
+      '@': path.resolve(__dirname, './'),
+      'react': path.resolve('./node_modules/react')
     }
   },
   plugins: [
@@ -58,8 +78,8 @@ module.exports = {
             )
           }
         },
-        { from: 'public/icons', to: 'icons' },
-        { from: 'styles/content.css', to: 'styles' }
+        { from: 'public/icons', to: 'icons', noErrorOnMissing: true },
+        { from: 'styles/content.css', to: 'styles', noErrorOnMissing: true }
       ]
     }),
     new DefinePlugin({
@@ -77,7 +97,11 @@ module.exports = {
   devtool: process.env.NODE_ENV === 'development' ? 'source-map' : false,
   optimization: {
     splitChunks: {
-      chunks: 'all'
+      chunks: 'all',
+      name: (module, chunks, cacheGroupKey) => {
+        const allChunksNames = chunks.map((chunk) => chunk.name).join('~');
+        return `vendors-${allChunksNames}`;
+      }
     }
   }
 }; 

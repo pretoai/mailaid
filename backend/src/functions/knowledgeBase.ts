@@ -1,229 +1,226 @@
-import * as functions from 'firebase-functions';
-import * as admin from 'firebase-admin';
+import { onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { handleError } from '../utils/errorHandling';
 import { getRuntimeOptions } from '../config';
-import { QueryOptimizer } from '../utils/queryOptimizer';
+import admin from '../config/firebase';
 
 interface KnowledgeEntry {
   id: string;
-  userId: string;
-  type: 'contact' | 'topic' | 'project' | 'custom';
-  name: string;
-  description?: string;
-  metadata: {
-    lastInteraction: string;
-    interactionCount: number;
-    relatedEmails: string[];
-    tags: string[];
-  };
+  title: string;
+  content: string;
+  category: string;
+  tags: string[];
   createdAt: FirebaseFirestore.Timestamp;
   updatedAt: FirebaseFirestore.Timestamp;
+  userId: string;
 }
 
 interface KnowledgeQuery {
-  type?: KnowledgeEntry['type'];
   searchTerm?: string;
+  category?: string;
   tags?: string[];
-  page?: number;
   limit?: number;
+  offset?: number;
 }
 
-export const knowledgeFunctions = {
-  // Add or update knowledge entry
-  upsertEntry: functions
-    .runWith(getRuntimeOptions('default'))
-    .https.onCall(async (data: Partial<KnowledgeEntry>, context) => {
-      if (!context.auth) {
-        throw new functions.https.HttpsError(
+export const knowledgeBaseFunctions = {
+  // Create or update knowledge entry
+  upsertEntry: onCall(
+    getRuntimeOptions('default'),
+    async (request) => {
+      if (!request.auth) {
+        throw new HttpsError(
           'unauthenticated',
           'Authentication required'
         );
       }
 
       try {
-        const entryId = data.id || admin.firestore().collection('knowledge').doc().id;
-        const now = admin.firestore.Timestamp.now();
+        const data = request.data as Partial<KnowledgeEntry>;
+        const userId = request.auth.uid;
+
+        if (!data.title || !data.content || !data.category) {
+          throw new HttpsError(
+            'invalid-argument',
+            'Missing required fields'
+          );
+        }
 
         const entry: KnowledgeEntry = {
-          id: entryId,
-          userId: context.auth.uid,
-          type: data.type || 'custom',
-          name: data.name || '',
-          description: data.description,
-          metadata: {
-            lastInteraction: new Date().toISOString(),
-            interactionCount: data.metadata?.interactionCount || 0,
-            relatedEmails: data.metadata?.relatedEmails || [],
-            tags: data.metadata?.tags || []
-          },
-          createdAt: data.createdAt || now,
-          updatedAt: now
+          id: data.id || admin.firestore().collection('knowledgeBase').doc().id,
+          title: data.title,
+          content: data.content,
+          category: data.category,
+          tags: data.tags || [],
+          createdAt: data.createdAt || admin.firestore.Timestamp.now(),
+          updatedAt: admin.firestore.Timestamp.now(),
+          userId
         };
 
         await admin
           .firestore()
-          .collection('knowledge')
-          .doc(entryId)
-          .set(entry, { merge: true });
+          .collection('knowledgeBase')
+          .doc(entry.id)
+          .set(entry);
 
-        return { id: entryId };
+        return entry;
       } catch (error) {
         throw handleError(error as Error);
       }
-    }),
+    }
+  ),
 
-  // Query knowledge base
-  query: functions
-    .runWith(getRuntimeOptions('default'))
-    .https.onCall(async (data: KnowledgeQuery, context) => {
-      if (!context.auth) {
-        throw new functions.https.HttpsError(
+  // Search knowledge base
+  search: onCall(
+    getRuntimeOptions('default'),
+    async (request) => {
+      if (!request.auth) {
+        throw new HttpsError(
           'unauthenticated',
           'Authentication required'
         );
       }
 
       try {
-        const queryOptimizer = new QueryOptimizer();
-        const page = data.page || 1;
-        const limit = data.limit || 10;
+        const query = request.data as KnowledgeQuery;
+        const userId = request.auth.uid;
 
-        // Build query conditions
-        const conditions: Array<{
-          field: string;
-          operator: FirebaseFirestore.WhereFilterOp;
-          value: any;
-        }> = [
-          { field: 'userId', operator: '==', value: context.auth.uid }
-        ];
+        let baseQuery = admin
+          .firestore()
+          .collection('knowledgeBase')
+          .where('userId', '==', userId);
 
-        if (data.type) {
-          conditions.push({
-            field: 'type',
-            operator: '==',
-            value: data.type
-          });
+        if (query.category) {
+          baseQuery = baseQuery.where('category', '==', query.category);
         }
 
-        // Execute query
-        const results = await queryOptimizer.optimizeQuery<KnowledgeEntry>(
-          'knowledge',
-          {
-            where: conditions,
-            orderBy: { field: 'metadata.lastInteraction', direction: 'desc' },
-            limit: limit,
-            cacheTTL: 300
-          }
-        );
+        if (query.tags?.length) {
+          baseQuery = baseQuery.where('tags', 'array-contains-any', query.tags);
+        }
 
-        // Apply additional filters
-        let filteredResults = results;
-        
-        if (data.searchTerm) {
-          const term = data.searchTerm.toLowerCase();
-          filteredResults = results.filter(entry =>
-            entry.name.toLowerCase().includes(term) ||
-            entry.description?.toLowerCase().includes(term) ||
-            entry.metadata.tags.some(tag => tag.toLowerCase().includes(term))
+        const snapshot = await baseQuery
+          .orderBy('updatedAt', 'desc')
+          .limit(query.limit || 10)
+          .offset(query.offset || 0)
+          .get();
+
+        const entries = snapshot.docs.map(doc => doc.data() as KnowledgeEntry);
+
+        if (query.searchTerm) {
+          const searchTerms = query.searchTerm.toLowerCase().split(/\s+/);
+          return entries.filter(entry =>
+            searchTerms.every(term =>
+              entry.title.toLowerCase().includes(term) ||
+              entry.content.toLowerCase().includes(term)
+            )
           );
         }
 
-        if (data.tags?.length) {
-          filteredResults = filteredResults.filter(entry =>
-            data.tags!.every(tag => entry.metadata.tags.includes(tag))
-          );
-        }
-
-        // Apply pagination
-        const offset = (page - 1) * limit;
-        const paginatedResults = filteredResults.slice(offset, offset + limit);
-
-        return {
-          entries: paginatedResults,
-          total: filteredResults.length,
-          page,
-          totalPages: Math.ceil(filteredResults.length / limit)
-        };
+        return entries;
       } catch (error) {
         throw handleError(error as Error);
       }
-    }),
+    }
+  ),
 
   // Delete knowledge entry
-  deleteEntry: functions
-    .runWith(getRuntimeOptions('default'))
-    .https.onCall(async (data: { id: string }, context) => {
-      if (!context.auth) {
-        throw new functions.https.HttpsError(
+  deleteEntry: onCall(
+    getRuntimeOptions('default'),
+    async (request) => {
+      if (!request.auth) {
+        throw new HttpsError(
           'unauthenticated',
           'Authentication required'
         );
       }
 
       try {
-        const entryRef = admin
+        const data = request.data as { id: string };
+        const userId = request.auth.uid;
+
+        if (!data.id) {
+          throw new HttpsError(
+            'invalid-argument',
+            'Entry ID is required'
+          );
+        }
+
+        const docRef = admin
           .firestore()
-          .collection('knowledge')
+          .collection('knowledgeBase')
           .doc(data.id);
 
-        const entry = await entryRef.get();
-        if (!entry.exists) {
-          throw new functions.https.HttpsError(
+        const doc = await docRef.get();
+        if (!doc.exists) {
+          throw new HttpsError(
             'not-found',
-            'Knowledge entry not found'
+            'Entry not found'
           );
         }
 
-        if (entry.data()?.userId !== context.auth.uid) {
-          throw new functions.https.HttpsError(
+        const entry = doc.data() as KnowledgeEntry;
+        if (entry.userId !== userId) {
+          throw new HttpsError(
             'permission-denied',
-            'Not authorized to delete this entry'
+            'You can only delete your own entries'
           );
         }
 
-        await entryRef.delete();
+        await docRef.delete();
         return { success: true };
       } catch (error) {
         throw handleError(error as Error);
       }
-    }),
+    }
+  ),
 
-  // Get entry by ID
-  getEntry: functions
-    .runWith(getRuntimeOptions('default'))
-    .https.onCall(async (data: { id: string }, context) => {
-      if (!context.auth) {
-        throw new functions.https.HttpsError(
+  // Get knowledge entry by ID
+  getEntry: onCall(
+    getRuntimeOptions('default'),
+    async (request) => {
+      if (!request.auth) {
+        throw new HttpsError(
           'unauthenticated',
           'Authentication required'
         );
       }
 
       try {
-        const entryRef = admin
+        const data = request.data as { id: string };
+        const userId = request.auth.uid;
+
+        if (!data.id) {
+          throw new HttpsError(
+            'invalid-argument',
+            'Entry ID is required'
+          );
+        }
+
+        const doc = await admin
           .firestore()
-          .collection('knowledge')
-          .doc(data.id);
+          .collection('knowledgeBase')
+          .doc(data.id)
+          .get();
 
-        const entry = await entryRef.get();
-        if (!entry.exists) {
-          throw new functions.https.HttpsError(
+        if (!doc.exists) {
+          throw new HttpsError(
             'not-found',
-            'Knowledge entry not found'
+            'Entry not found'
           );
         }
 
-        const entryData = entry.data() as KnowledgeEntry;
-        if (entryData.userId !== context.auth.uid) {
-          throw new functions.https.HttpsError(
+        const entry = doc.data() as KnowledgeEntry;
+        if (entry.userId !== userId) {
+          throw new HttpsError(
             'permission-denied',
-            'Not authorized to access this entry'
+            'You can only access your own entries'
           );
         }
 
-        return entryData;
+        return entry;
       } catch (error) {
         throw handleError(error as Error);
       }
-    })
+    }
+  )
 }; 

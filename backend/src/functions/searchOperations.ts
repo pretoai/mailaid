@@ -1,7 +1,8 @@
-import * as functions from 'firebase-functions';
+import { onCall } from 'firebase-functions/v2/https';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { handleError } from '../utils/errorHandling';
 import { getRuntimeOptions } from '../config';
-import { QueryOptimizer } from '../utils/queryOptimizer';
+import admin from '../config/firebase';
 
 interface SearchQuery {
   term: string;
@@ -36,79 +37,65 @@ interface SearchResult {
 
 export const searchFunctions = {
   // Search email analysis
-  searchEmails: functions
-    .runWith(getRuntimeOptions('default'))
-    .https.onCall(async (data: SearchQuery, context) => {
-      if (!context.auth) {
-        throw new functions.https.HttpsError(
+  searchEmails: onCall(
+    getRuntimeOptions('default'),
+    async (request) => {
+      if (!request.auth) {
+        throw new HttpsError(
           'unauthenticated',
           'Authentication required'
         );
       }
 
       try {
-        const queryOptimizer = new QueryOptimizer();
+        const data = request.data as SearchQuery;
+        const userId = request.auth.uid;
         const page = data.page || 1;
         const limit = data.limit || 10;
         const offset = (page - 1) * limit;
 
         // Build query conditions
-        const conditions: Array<{
-          field: string;
-          operator: FirebaseFirestore.WhereFilterOp;
-          value: any;
-        }> = [
-          { field: 'userId', operator: '==', value: context.auth.uid }
-        ];
+        let baseQuery = admin
+          .firestore()
+          .collection('emailAnalysis')
+          .where('userId', '==', userId);
 
         if (data.filters?.startDate) {
-          conditions.push({
-            field: 'metadata.date',
-            operator: '>=',
-            value: data.filters.startDate
-          });
+          baseQuery = baseQuery.where('metadata.date', '>=', data.filters.startDate);
         }
 
         if (data.filters?.endDate) {
-          conditions.push({
-            field: 'metadata.date',
-            operator: '<=',
-            value: data.filters.endDate
-          });
+          baseQuery = baseQuery.where('metadata.date', '<=', data.filters.endDate);
         }
 
         if (data.filters?.sentiment) {
-          conditions.push({
-            field: 'analysis.sentiment',
-            operator: '==',
-            value: data.filters.sentiment
-          });
+          baseQuery = baseQuery.where('analysis.sentiment', '==', data.filters.sentiment);
         }
 
-        // Execute optimized search query
-        const results = await queryOptimizer.optimizeQuery<SearchResult>(
-          'emailAnalysis',
-          {
-            where: conditions,
-            orderBy: { field: 'metadata.date', direction: 'desc' },
-            limit: limit,
-            cacheTTL: 300 // Cache for 5 minutes
-          }
-        );
+        // Execute query
+        const snapshot = await baseQuery
+          .orderBy('metadata.date', 'desc')
+          .get();
+
+        let results = snapshot.docs.map(doc => ({
+          ...doc.data(),
+          id: doc.id
+        })) as SearchResult[];
 
         // Filter by search term and labels if provided
-        let filteredResults = results;
         if (data.term) {
-          const searchTerm = data.term.toLowerCase();
-          filteredResults = results.filter(result =>
-            result.content.toLowerCase().includes(searchTerm) ||
-            result.metadata.subject.toLowerCase().includes(searchTerm) ||
-            result.metadata.from.toLowerCase().includes(searchTerm)
+          const searchTerms = data.term.toLowerCase().split(/\s+/);
+          results = results.filter(result =>
+            searchTerms.every(term =>
+              result.content.toLowerCase().includes(term) ||
+              result.metadata.subject.toLowerCase().includes(term) ||
+              result.metadata.from.toLowerCase().includes(term)
+            )
           );
         }
 
         if (data.filters?.labels?.length) {
-          filteredResults = filteredResults.filter(result =>
+          results = results.filter(result =>
             data.filters!.labels!.every(label =>
               result.metadata.labels?.includes(label)
             )
@@ -116,58 +103,56 @@ export const searchFunctions = {
         }
 
         // Calculate relevance scores
-        const scoredResults = filteredResults.map(result => ({
+        results = results.map(result => ({
           ...result,
           score: calculateRelevanceScore(result, data.term)
         }));
 
         // Sort by score and apply pagination
-        const sortedResults = scoredResults
-          .sort((a, b) => b.score - a.score)
-          .slice(offset, offset + limit);
+        results.sort((a, b) => b.score - a.score);
+        const paginatedResults = results.slice(offset, offset + limit);
 
         return {
-          results: sortedResults,
-          total: filteredResults.length,
+          results: paginatedResults,
+          total: results.length,
           page,
-          totalPages: Math.ceil(filteredResults.length / limit)
+          totalPages: Math.ceil(results.length / limit)
         };
       } catch (error) {
         throw handleError(error as Error);
       }
-    }),
+    }
+  ),
 
   // Get search suggestions
-  getSuggestions: functions
-    .runWith(getRuntimeOptions('default'))
-    .https.onCall(async (data: { term: string }, context) => {
-      if (!context.auth) {
-        throw new functions.https.HttpsError(
+  getSuggestions: onCall(
+    getRuntimeOptions('default'),
+    async (request) => {
+      if (!request.auth) {
+        throw new HttpsError(
           'unauthenticated',
           'Authentication required'
         );
       }
 
       try {
-        const queryOptimizer = new QueryOptimizer();
+        const data = request.data as { term: string };
+        const userId = request.auth.uid;
         const term = data.term.toLowerCase();
 
         // Get recent email analysis
-        const results = await queryOptimizer.optimizeQuery<SearchResult>(
-          'emailAnalysis',
-          {
-            where: [
-              { field: 'userId', operator: '==', value: context.auth.uid }
-            ],
-            orderBy: { field: 'metadata.date', direction: 'desc' },
-            limit: 50,
-            cacheTTL: 300
-          }
-        );
+        const snapshot = await admin
+          .firestore()
+          .collection('emailAnalysis')
+          .where('userId', '==', userId)
+          .orderBy('metadata.date', 'desc')
+          .limit(50)
+          .get();
 
         // Extract unique entities and topics
         const suggestions = new Set<string>();
-        results.forEach(result => {
+        snapshot.docs.forEach(doc => {
+          const result = doc.data() as SearchResult;
           result.analysis.entities.forEach(entity => {
             if (entity.name.toLowerCase().includes(term)) {
               suggestions.add(entity.name);
@@ -184,7 +169,8 @@ export const searchFunctions = {
       } catch (error) {
         throw handleError(error as Error);
       }
-    })
+    }
+  )
 };
 
 // Helper function to calculate relevance score

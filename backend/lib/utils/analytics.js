@@ -1,45 +1,16 @@
 "use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getErrorAnalytics = getErrorAnalytics;
 exports.getPerformanceAnalytics = getPerformanceAnalytics;
 exports.calculatePercentile = calculatePercentile;
 exports.cleanupOldLogs = cleanupOldLogs;
-const admin = __importStar(require("firebase-admin"));
+exports.analyzeEmailContent = analyzeEmailContent;
+const firebase_1 = __importDefault(require("../config/firebase"));
 async function getErrorAnalytics(startTime, endTime = new Date()) {
-    const db = admin.firestore();
+    const db = firebase_1.default.firestore();
     const errorLogs = await db
         .collection('errorLogs')
         .where('timestamp', '>=', startTime)
@@ -66,7 +37,7 @@ async function getErrorAnalytics(startTime, endTime = new Date()) {
     };
 }
 async function getPerformanceAnalytics(functionName, startTime, endTime = new Date()) {
-    const db = admin.firestore();
+    const db = firebase_1.default.firestore();
     const perfLogs = await db
         .collection('performanceLogs')
         .where('functionName', '==', functionName)
@@ -106,7 +77,7 @@ function calculatePercentile(values, percentile) {
 }
 // Function to clean up old logs
 async function cleanupOldLogs(daysToKeep = 30) {
-    const db = admin.firestore();
+    const db = firebase_1.default.firestore();
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - daysToKeep);
     const collections = ['errorLogs', 'performanceLogs'];
@@ -121,5 +92,24 @@ async function cleanupOldLogs(daysToKeep = 30) {
         });
         await batch.commit();
     }
+}
+async function analyzeEmailContent(content) {
+    // TODO: Implement actual NLP analysis using a service like Google Cloud Natural Language API
+    // For now, returning mock data
+    return {
+        sentiment: {
+            score: 0.8,
+            magnitude: 0.9
+        },
+        topics: ['business', 'meeting'],
+        entities: [
+            {
+                name: 'Meeting',
+                type: 'EVENT',
+                salience: 0.8
+            }
+        ],
+        actionItems: ['Schedule follow-up meeting']
+    };
 }
 //# sourceMappingURL=analytics.js.map

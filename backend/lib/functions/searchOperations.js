@@ -1,111 +1,66 @@
 "use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.searchFunctions = void 0;
-const functions = __importStar(require("firebase-functions"));
+const https_1 = require("firebase-functions/v2/https");
+const https_2 = require("firebase-functions/v2/https");
 const errorHandling_1 = require("../utils/errorHandling");
 const config_1 = require("../config");
-const queryOptimizer_1 = require("../utils/queryOptimizer");
+const firebase_1 = __importDefault(require("../config/firebase"));
 exports.searchFunctions = {
     // Search email analysis
-    searchEmails: functions
-        .runWith((0, config_1.getRuntimeOptions)('default'))
-        .https.onCall(async (data, context) => {
+    searchEmails: (0, https_1.onCall)((0, config_1.getRuntimeOptions)('default'), async (request) => {
         var _a, _b, _c, _d, _e;
-        if (!context.auth) {
-            throw new functions.https.HttpsError('unauthenticated', 'Authentication required');
+        if (!request.auth) {
+            throw new https_2.HttpsError('unauthenticated', 'Authentication required');
         }
         try {
-            const queryOptimizer = new queryOptimizer_1.QueryOptimizer();
+            const data = request.data;
+            const userId = request.auth.uid;
             const page = data.page || 1;
             const limit = data.limit || 10;
             const offset = (page - 1) * limit;
             // Build query conditions
-            const conditions = [
-                { field: 'userId', operator: '==', value: context.auth.uid }
-            ];
+            let baseQuery = firebase_1.default
+                .firestore()
+                .collection('emailAnalysis')
+                .where('userId', '==', userId);
             if ((_a = data.filters) === null || _a === void 0 ? void 0 : _a.startDate) {
-                conditions.push({
-                    field: 'metadata.date',
-                    operator: '>=',
-                    value: data.filters.startDate
-                });
+                baseQuery = baseQuery.where('metadata.date', '>=', data.filters.startDate);
             }
             if ((_b = data.filters) === null || _b === void 0 ? void 0 : _b.endDate) {
-                conditions.push({
-                    field: 'metadata.date',
-                    operator: '<=',
-                    value: data.filters.endDate
-                });
+                baseQuery = baseQuery.where('metadata.date', '<=', data.filters.endDate);
             }
             if ((_c = data.filters) === null || _c === void 0 ? void 0 : _c.sentiment) {
-                conditions.push({
-                    field: 'analysis.sentiment',
-                    operator: '==',
-                    value: data.filters.sentiment
-                });
+                baseQuery = baseQuery.where('analysis.sentiment', '==', data.filters.sentiment);
             }
-            // Execute optimized search query
-            const results = await queryOptimizer.optimizeQuery('emailAnalysis', {
-                where: conditions,
-                orderBy: { field: 'metadata.date', direction: 'desc' },
-                limit: limit,
-                cacheTTL: 300 // Cache for 5 minutes
-            });
+            // Execute query
+            const snapshot = await baseQuery
+                .orderBy('metadata.date', 'desc')
+                .get();
+            let results = snapshot.docs.map(doc => (Object.assign(Object.assign({}, doc.data()), { id: doc.id })));
             // Filter by search term and labels if provided
-            let filteredResults = results;
             if (data.term) {
-                const searchTerm = data.term.toLowerCase();
-                filteredResults = results.filter(result => result.content.toLowerCase().includes(searchTerm) ||
-                    result.metadata.subject.toLowerCase().includes(searchTerm) ||
-                    result.metadata.from.toLowerCase().includes(searchTerm));
+                const searchTerms = data.term.toLowerCase().split(/\s+/);
+                results = results.filter(result => searchTerms.every(term => result.content.toLowerCase().includes(term) ||
+                    result.metadata.subject.toLowerCase().includes(term) ||
+                    result.metadata.from.toLowerCase().includes(term)));
             }
             if ((_e = (_d = data.filters) === null || _d === void 0 ? void 0 : _d.labels) === null || _e === void 0 ? void 0 : _e.length) {
-                filteredResults = filteredResults.filter(result => data.filters.labels.every(label => { var _a; return (_a = result.metadata.labels) === null || _a === void 0 ? void 0 : _a.includes(label); }));
+                results = results.filter(result => data.filters.labels.every(label => { var _a; return (_a = result.metadata.labels) === null || _a === void 0 ? void 0 : _a.includes(label); }));
             }
             // Calculate relevance scores
-            const scoredResults = filteredResults.map(result => (Object.assign(Object.assign({}, result), { score: calculateRelevanceScore(result, data.term) })));
+            results = results.map(result => (Object.assign(Object.assign({}, result), { score: calculateRelevanceScore(result, data.term) })));
             // Sort by score and apply pagination
-            const sortedResults = scoredResults
-                .sort((a, b) => b.score - a.score)
-                .slice(offset, offset + limit);
+            results.sort((a, b) => b.score - a.score);
+            const paginatedResults = results.slice(offset, offset + limit);
             return {
-                results: sortedResults,
-                total: filteredResults.length,
+                results: paginatedResults,
+                total: results.length,
                 page,
-                totalPages: Math.ceil(filteredResults.length / limit)
+                totalPages: Math.ceil(results.length / limit)
             };
         }
         catch (error) {
@@ -113,27 +68,26 @@ exports.searchFunctions = {
         }
     }),
     // Get search suggestions
-    getSuggestions: functions
-        .runWith((0, config_1.getRuntimeOptions)('default'))
-        .https.onCall(async (data, context) => {
-        if (!context.auth) {
-            throw new functions.https.HttpsError('unauthenticated', 'Authentication required');
+    getSuggestions: (0, https_1.onCall)((0, config_1.getRuntimeOptions)('default'), async (request) => {
+        if (!request.auth) {
+            throw new https_2.HttpsError('unauthenticated', 'Authentication required');
         }
         try {
-            const queryOptimizer = new queryOptimizer_1.QueryOptimizer();
+            const data = request.data;
+            const userId = request.auth.uid;
             const term = data.term.toLowerCase();
             // Get recent email analysis
-            const results = await queryOptimizer.optimizeQuery('emailAnalysis', {
-                where: [
-                    { field: 'userId', operator: '==', value: context.auth.uid }
-                ],
-                orderBy: { field: 'metadata.date', direction: 'desc' },
-                limit: 50,
-                cacheTTL: 300
-            });
+            const snapshot = await firebase_1.default
+                .firestore()
+                .collection('emailAnalysis')
+                .where('userId', '==', userId)
+                .orderBy('metadata.date', 'desc')
+                .limit(50)
+                .get();
             // Extract unique entities and topics
             const suggestions = new Set();
-            results.forEach(result => {
+            snapshot.docs.forEach(doc => {
+                const result = doc.data();
                 result.analysis.entities.forEach(entity => {
                     if (entity.name.toLowerCase().includes(term)) {
                         suggestions.add(entity.name);

@@ -1,4 +1,4 @@
-import * as admin from 'firebase-admin';
+import admin from '../config/firebase';
 import { config } from '../config';
 
 interface BackupMetadata {

@@ -1,44 +1,14 @@
 "use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BackupService = void 0;
-const admin = __importStar(require("firebase-admin"));
+const firebase_1 = __importDefault(require("../config/firebase"));
 const config_1 = require("../config");
 class BackupService {
     constructor() {
-        this.db = admin.firestore();
+        this.db = firebase_1.default.firestore();
         this.bucket = config_1.config.storage.bucketName;
     }
     /**
@@ -47,7 +17,7 @@ class BackupService {
     async createBackup(collections = ['users', 'emailAnalysis', 'performanceLogs']) {
         const backupId = `backup-${Date.now()}`;
         const metadata = {
-            timestamp: admin.firestore.Timestamp.now(),
+            timestamp: firebase_1.default.firestore.Timestamp.now(),
             collections,
             status: 'pending'
         };
@@ -61,7 +31,7 @@ class BackupService {
                     id: doc.id,
                     data: doc.data()
                 }));
-                const storage = admin.storage().bucket(this.bucket);
+                const storage = firebase_1.default.storage().bucket(this.bucket);
                 const file = storage.file(`backups/${backupId}/${collection}.json`);
                 await file.save(JSON.stringify(data), {
                     contentType: 'application/json',
@@ -101,7 +71,7 @@ class BackupService {
         if (metadata.status !== 'completed') {
             throw new Error(`Backup ${backupId} is not ready for restore (status: ${metadata.status})`);
         }
-        const storage = admin.storage().bucket(this.bucket);
+        const storage = firebase_1.default.storage().bucket(this.bucket);
         // Restore each collection
         for (const collection of metadata.collections) {
             const file = storage.file(`backups/${backupId}/${collection}.json`);
@@ -151,9 +121,9 @@ class BackupService {
         cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
         const snapshot = await this.db
             .collection('backups')
-            .where('timestamp', '<', admin.firestore.Timestamp.fromDate(cutoffDate))
+            .where('timestamp', '<', firebase_1.default.firestore.Timestamp.fromDate(cutoffDate))
             .get();
-        const storage = admin.storage().bucket(this.bucket);
+        const storage = firebase_1.default.storage().bucket(this.bucket);
         const batch = this.db.batch();
         for (const doc of snapshot.docs) {
             const metadata = doc.data();
