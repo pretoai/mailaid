@@ -7,7 +7,7 @@ require('dotenv').config();
 module.exports = {
   mode: process.env.NODE_ENV || 'development',
   entry: {
-    popup: './popup.tsx',
+    popup: './src/popup.tsx',
     background: './background.ts',
     'gmail-integration': './content-scripts/gmail-integration.ts'
   },

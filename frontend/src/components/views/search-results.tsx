@@ -1,7 +1,6 @@
 "use client"
 
-import React from "react"
-import { useState } from "react"
+import React, { useState, useEffect } from "react"
 import { Search, Mic, Clock, Users, FileText, Save, RefreshCw, BarChart } from "lucide-react"
 import { Button, ButtonProps } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,8 +15,17 @@ const CustomButton: React.FC<CustomButtonProps> = ({ children, ...props }) => {
   return <Button {...props}>{children}</Button>
 }
 
-export default function SearchResults() {
-  const [searchQuery, setSearchQuery] = useState("budget approval process")
+interface SearchResultsProps {
+  query?: string;
+}
+
+export default function SearchResults({ query = "" }: SearchResultsProps) {
+  const [searchQuery, setSearchQuery] = useState(query)
+
+  // Update searchQuery when prop changes
+  useEffect(() => {
+    setSearchQuery(query);
+  }, [query]);
 
   return (
     <div className="w-[400px] h-[600px] flex flex-col bg-white dark:bg-gray-950 shadow-lg rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800">

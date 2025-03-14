@@ -7,6 +7,9 @@ import { Button, ButtonProps } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import RelationshipView from "./components/views/relationship-view"
+import KnowledgeBase from "./components/views/knowledge-base"
+import SearchResults from "./components/views/search-results"
 
 interface CustomButtonProps extends ButtonProps {
   variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
@@ -20,6 +23,10 @@ const CustomButton: React.FC<CustomButtonProps> = ({ children, ...props }) => {
 export default function GmailCognitiveAssistant() {
   const [searchQuery, setSearchQuery] = useState("")
 
+  const handleSearch = () => {
+    // Implement search logic here
+  }
+
   return (
     <div className="w-[400px] h-[600px] flex flex-col bg-white dark:bg-gray-950 shadow-lg rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800">
       {/* Header with Search */}
@@ -32,6 +39,7 @@ export default function GmailCognitiveAssistant() {
             className="pl-10 pr-10"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
           />
           <CustomButton variant="ghost" size="icon" className="absolute right-1 top-1/2 transform -translate-y-1/2">
             <Mic className="h-4 w-4 text-gray-400" />
@@ -131,25 +139,19 @@ export default function GmailCognitiveAssistant() {
           </div>
         </TabsContent>
 
-        {/* Search Tab Content (Placeholder) */}
+        {/* Search Tab Content */}
         <TabsContent value="search" className="flex-1 overflow-auto p-4">
-          <div className="h-full flex items-center justify-center text-gray-500">
-            <p>Enter a search query to see results</p>
-          </div>
+          <SearchResults query={searchQuery} />
         </TabsContent>
 
-        {/* Visualize Tab Content (Placeholder) */}
+        {/* Visualize Tab Content */}
         <TabsContent value="visualize" className="flex-1 overflow-auto p-4">
-          <div className="h-full flex items-center justify-center text-gray-500">
-            <p>Relationship and topic visualizations will appear here</p>
-          </div>
+          <RelationshipView />
         </TabsContent>
 
-        {/* Knowledge Tab Content (Placeholder) */}
+        {/* Knowledge Tab Content */}
         <TabsContent value="knowledge" className="flex-1 overflow-auto p-4">
-          <div className="h-full flex items-center justify-center text-gray-500">
-            <p>Knowledge base entries will appear here</p>
-          </div>
+          <KnowledgeBase />
         </TabsContent>
       </Tabs>
 
