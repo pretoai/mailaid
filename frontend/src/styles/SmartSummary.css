@@ -1,0 +1,21 @@
+.smart-summary-container {
+    background-color: #f8fafc;
+    border-left: 3px solid #4F46E5;
+    padding: 1rem;
+    border-radius: 0.25rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+  
+  .smart-summary-container h3 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #4F46E5;
+    margin-bottom: 0.5rem;
+  }
+  
+  .summary-text {
+    font-size: 0.95rem;
+    color: #4B5563;
+    line-height: 1.5;
+  }

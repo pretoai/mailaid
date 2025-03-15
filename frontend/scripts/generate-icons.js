@@ -1,22 +1,32 @@
-const sharp = require('sharp');
 const fs = require('fs');
-const path = require('path');
+const { createCanvas } = require('canvas');
 
-const sizes = [16, 32, 48, 128];
-const inputSvg = path.join(__dirname, '../src/assets/icon.svg');
-const outputDir = path.join(__dirname, '../public/icons');
+const sizes = [16, 48, 128];
+const iconDir = 'public/icons';
 
-// Create output directory if it doesn't exist
-if (!fs.existsSync(outputDir)) {
-  fs.mkdirSync(outputDir, { recursive: true });
+// Create icons directory if it doesn't exist
+if (!fs.existsSync(iconDir)) {
+  fs.mkdirSync(iconDir, { recursive: true });
 }
 
 // Generate icons for each size
 sizes.forEach(size => {
-  sharp(inputSvg)
-    .resize(size, size)
-    .png()
-    .toFile(path.join(outputDir, `icon${size}.png`))
-    .then(() => console.log(`Generated ${size}x${size} icon`))
-    .catch(err => console.error(`Error generating ${size}x${size} icon:`, err));
+  const canvas = createCanvas(size, size);
+  const ctx = canvas.getContext('2d');
+
+  // Fill background
+  ctx.fillStyle = '#4285f4';
+  ctx.fillRect(0, 0, size, size);
+
+  // Draw text
+  ctx.fillStyle = 'white';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${size * 0.5}px Arial`;
+  ctx.fillText('M', size/2, size/2);
+
+  // Save the icon
+  const buffer = canvas.toBuffer('image/png');
+  fs.writeFileSync(`${iconDir}/icon${size}.png`, buffer);
+  console.log(`Generated icon${size}.png`);
 }); 

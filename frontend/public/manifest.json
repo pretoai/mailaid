@@ -1,24 +1,31 @@
 {
   "manifest_version": 3,
-  "name": "Mailaid",
+  "name": "MailAid",
   "version": "1.0.0",
-  "description": "AI-powered email analysis and organization",
+  "description": "AI-powered email assistant",
   "permissions": [
+    "identity",
+    "identity.email",
     "storage",
-    "identity"
+    "activeTab",
+    "scripting"
   ],
   "host_permissions": [
-    "https://mail.google.com/*"
+    "https://*.google.com/*",
+    "https://*.googleapis.com/*",
+    "https://*.firebaseio.com/*",
+    "https://*.firebase.com/*",
+    "https://*.firebaseapp.com/*"
   ],
-  "content_scripts": [
-    {
-      "matches": ["https://mail.google.com/*"],
-      "js": ["content-scripts/gmail-integration.js"],
-      "css": ["content-scripts/gmail-integration.css"]
-    }
-  ],
+  "background": {
+    "service_worker": "background.js",
+    "persistent": false
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; connect-src 'self' https://*.firebaseio.com https://*.googleapis.com https://www.gstatic.com https://*.firebase.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://*.google.com"
+  },
   "action": {
-    "default_popup": "popup.html",
+    "default_popup": "index.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -29,14 +36,5 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  },
-  "web_accessible_resources": [
-    {
-      "resources": ["popup.html", "styles/*", "icons/*", "content-scripts/*"],
-      "matches": ["https://mail.google.com/*"]
-    }
-  ],
-  "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'"
   }
-} 
+}

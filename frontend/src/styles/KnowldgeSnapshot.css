@@ -1,0 +1,46 @@
+.knowledge-snapshot-container {
+    margin-bottom: 1.5rem;
+  }
+  
+  .knowledge-snapshot-container h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #4B5563;
+    margin-bottom: 0.75rem;
+  }
+  
+  .snapshot-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  
+  .snapshot-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background-color: white;
+    border: 1px solid #E5E7EB;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  
+  .snapshot-item:hover {
+    border-color: #F59E0B;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  }
+  
+  .snapshot-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #F59E0B;
+  }
+  
+  .snapshot-title {
+    font-size: 0.95rem;
+    color: #111827;
+    flex: 1;
+  }

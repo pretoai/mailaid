@@ -1,0 +1,28 @@
+.tab-bar-container {
+    margin: 0.5rem 0 1rem;
+  }
+  
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid #E5E7EB;
+  }
+  
+  .tab {
+    padding: 0.75rem 1rem;
+    cursor: pointer;
+    font-weight: 500;
+    color: #6B7280;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    text-align: center;
+  }
+  
+  .tab:hover {
+    color: #4F46E5;
+  }
+  
+  .tab.active {
+    color: #111827;
+    border-bottom-color: #4F46E5;
+    font-weight: 600;
+  }

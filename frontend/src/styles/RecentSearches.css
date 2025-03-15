@@ -1,0 +1,49 @@
+.recent-searches-container {
+    margin-bottom: 1.5rem;
+  }
+  
+  .recent-searches-container h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #4B5563;
+    margin-bottom: 0.75rem;
+  }
+  
+  .searches-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  
+  .search-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+  
+  .search-item:hover {
+    transform: translateX(2px);
+  }
+  
+  .search-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9CA3AF;
+    width: 24px;
+    height: 24px;
+  }
+  
+  .search-text {
+    font-size: 1rem;
+    color: #111827;
+    flex: 1;
+  }
+  
+  .search-date {
+    font-size: 0.875rem;
+    color: #6B7280;
+  }

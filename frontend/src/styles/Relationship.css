@@ -1,0 +1,230 @@
+.relationship-view-container {
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  
+  .relationship-header {
+    margin-bottom: 1rem;
+  }
+  
+  .relationship-header h2 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #111827;
+    margin: 0;
+  }
+  
+  .relationship-map {
+    position: relative;
+    background-color: white;
+    border: 1px solid #E5E7EB;
+    border-radius: 0.5rem;
+    padding: 2rem;
+    height: 300px;
+    margin-bottom: 1.5rem;
+  }
+  
+  /* Map Nodes */
+  .map-node {
+    position: absolute;
+    padding: 0.75rem 1rem;
+    border-radius: 0.375rem;
+    font-size: 0.9rem;
+    font-weight: 500;
+    text-align: center;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  }
+  
+  .finance-team-node {
+    top: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: #EBF5FF;
+    border: 1px solid #93C5FD;
+    color: #1E40AF;
+  }
+  
+  .sarah-node {
+    top: 120px;
+    left: 33%;
+    transform: translateX(-50%);
+    background-color: #DCFCE7;
+    border: 1px solid #86EFAC;
+    color: #166534;
+  }
+  
+  .tom-node {
+    top: 120px;
+    right: 30%;
+    background-color: #F3E8FF;
+    border: 1px solid #D8B4FE;
+    color: #6B21A8;
+  }
+  
+  .submitter-node {
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: #FEF3C7;
+    border: 1px solid #FCD34D;
+    color: #92400E;
+    width: 180px;
+  }
+  
+  .node-content-extra {
+    font-size: 0.85rem;
+    color: #6B7280;
+    margin-top: 0.25rem;
+  }
+  
+  /* Map Arrows */
+  .map-arrow {
+    position: absolute;
+    background-color: #D1D5DB;
+    height: 2px;
+  }
+  
+  .finance-to-sarah {
+    top: 60px;
+    left: 50%;
+    transform: translateX(-30%);
+    width: 60px;
+    transform-origin: center left;
+    transform: rotate(45deg);
+  }
+  
+  .sarah-to-tom {
+    top: 130px;
+    left: 33%;
+    width: 140px;
+  }
+  
+  .submitter-to-sarah-1 {
+    bottom: 80px;
+    left: 40%;
+    width: 60px;
+    transform-origin: center left;
+    transform: rotate(-45deg);
+  }
+  
+  .submitter-to-sarah-2 {
+    bottom: 80px;
+    right: 40%;
+    width: 60px;
+    transform-origin: center right;
+    transform: rotate(45deg);
+  }
+  
+  /* Legend */
+  .legend {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+  }
+  
+  .legend h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #111827;
+    margin-bottom: 0.5rem;
+  }
+  
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  
+  .legend-color {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+  }
+  
+  .key-approver {
+    background-color: #DCFCE7;
+    border: 1px solid #86EFAC;
+  }
+  
+  .submitter {
+    background-color: #FEF3C7;
+    border: 1px solid #FCD34D;
+  }
+  
+  .final-sign {
+    background-color: #F3E8FF;
+    border: 1px solid #D8B4FE;
+  }
+  
+  .legend-label {
+    font-size: 0.9rem;
+    color: #4B5563;
+  }
+  
+  /* Timeline */
+  .timeline-container {
+    margin-bottom: 1.5rem;
+  }
+  
+  .timeline-label {
+    font-size: 0.9rem;
+    color: #4B5563;
+    margin-bottom: 0.5rem;
+  }
+  
+  .timeline-slider {
+    width: 100%;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: #E5E7EB;
+    outline: none;
+    border-radius: 2px;
+  }
+  
+  .timeline-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #4F46E5;
+    cursor: pointer;
+  }
+  
+  .timeline-slider::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #4F46E5;
+    cursor: pointer;
+    border: none;
+  }
+  
+  /* Actions */
+  .view-actions {
+    display: flex;
+    gap: 0.75rem;
+  }
+  
+  .view-action-button {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 1rem;
+    background-color: white;
+    border: 1px solid #E5E7EB;
+    border-radius: 0.375rem;
+    color: #4B5563;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  
+  .view-action-button:hover {
+    border-color: #4F46E5;
+    color: #4F46E5;
+  }

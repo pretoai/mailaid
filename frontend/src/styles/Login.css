@@ -1,0 +1,60 @@
+.login-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    background-color: #f9fafb;
+  }
+  
+  .login-card {
+    background-color: white;
+    border-radius: 0.5rem;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    padding: 2rem;
+    width: 100%;
+    max-width: 400px;
+    text-align: center;
+  }
+  
+  .login-card h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+    color: #111827;
+  }
+  
+  .login-card p {
+    color: #6B7280;
+    margin-bottom: 1.5rem;
+  }
+  
+  .google-login-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background-color: #4F46E5;
+    color: white;
+    border: none;
+    border-radius: 0.375rem;
+    font-weight: 500;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  
+  .google-login-button:hover {
+    background-color: #4338CA;
+  }
+  
+  .google-login-button:disabled {
+    background-color: #A5B4FC;
+    cursor: not-allowed;
+  }
+  
+  .login-info {
+    margin-top: 1.5rem;
+    font-size: 0.875rem;
+    color: #6B7280;
+  }
