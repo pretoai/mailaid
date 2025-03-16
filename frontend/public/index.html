@@ -2,29 +2,299 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#4F46E5" />
-  <meta name="description" content="Email Management Chrome Extension" />
-  <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
-  <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-  <title>Email Management</title>
+  <title>MailAid</title>
+  <!-- Firebase SDK -->
+  <script src="firebase/firebase-app-compat.js"></script>
+  <script src="firebase/firebase-auth-compat.js"></script>
   <style>
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
       margin: 0;
       padding: 0;
+      width: 350px;
+      min-height: 400px;
+      background-color: #f9f9f9;
     }
     
-    #root {
+    .container {
+      padding: 16px;
+    }
+    
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #eaeaea;
+    }
+    
+    .logo {
+      font-size: 20px;
+      font-weight: bold;
+      color: #4285F4;
+    }
+    
+    #login-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 0;
+    }
+    
+    .form-group {
       width: 100%;
-      min-height: 100vh;
+      margin-bottom: 12px;
+    }
+    
+    .form-group label {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+    }
+    
+    .form-group input {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    
+    #login-button {
+      background-color: #4285F4;
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 4px;
+      font-size: 14px;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 8px;
+    }
+    
+    #login-button:hover {
+      background-color: #3367D6;
+    }
+    
+    #login-button:disabled {
+      background-color: #A8C7FA;
+      cursor: not-allowed;
+    }
+    
+    #register-link {
+      font-size: 12px;
+      margin-top: 8px;
+      color: #4285F4;
+      cursor: pointer;
+      text-align: center;
+    }
+    
+    #register-link:hover {
+      text-decoration: underline;
+    }
+    
+    #user-section {
+      display: none;
+      margin-bottom: 16px;
+    }
+    
+    .user-info {
+      display: flex;
+      align-items: center;
+    }
+    
+    #user-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      margin-right: 8px;
+      background-color: #E8F0FE;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #4285F4;
+      font-weight: bold;
+    }
+    
+    .user-details {
+      flex: 1;
+    }
+    
+    #user-name {
+      font-weight: bold;
+      margin-bottom: 2px;
+    }
+    
+    #user-email {
+      font-size: 12px;
+      color: #666;
+    }
+    
+    #logout-button {
+      background: none;
+      border: none;
+      color: #4285F4;
+      cursor: pointer;
+      font-size: 12px;
+      padding: 4px 8px;
+    }
+    
+    #logout-button:hover {
+      text-decoration: underline;
+    }
+    
+    #email-section {
+      display: none;
+    }
+    
+    .email-item {
+      background-color: white;
+      border-radius: 4px;
+      padding: 12px;
+      margin-bottom: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    
+    .email-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    
+    .email-from {
+      font-weight: bold;
+      font-size: 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 200px;
+    }
+    
+    .email-date {
+      font-size: 12px;
+      color: #666;
+    }
+    
+    .email-subject {
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+    
+    .email-snippet {
+      font-size: 13px;
+      color: #666;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    
+    .loading {
+      text-align: center;
+      padding: 16px;
+      color: #666;
+    }
+    
+    .error, #error-message {
+      color: #d93025;
+      font-size: 13px;
+      padding: 8px;
+      margin-bottom: 8px;
+      background-color: #fce8e6;
+      border-radius: 4px;
+      display: none;
+    }
+    
+    .no-emails {
+      text-align: center;
+      padding: 16px;
+      color: #666;
     }
   </style>
+  <script>
+    // Initialize Firebase directly in the popup
+    document.addEventListener('DOMContentLoaded', function() {
+      try {
+        // Check if Firebase is defined
+        if (typeof firebase !== 'undefined') {
+          console.log('Firebase is defined');
+          
+          // Initialize Firebase with hardcoded config
+          // These values should match your actual Firebase project
+          if (!firebase.apps.length) {
+            const firebaseConfig = {
+              apiKey: "AIzaSyAbZKdHpAkJpwtXkpMRNAT9q7b2ZrfeHx8",
+              authDomain: "mailaid-ce.firebaseapp.com",
+              projectId: "mailaid-ce",
+              storageBucket: "mailaid-ce.firebasestorage.app",
+              messagingSenderId: "125931654308",
+              appId: "1:125931654308:web:081a5f8a9d88c9a8552a31",
+              measurementId: "G-RFCZ75T3NT"
+            };
+            
+            // Log the config for debugging
+            console.log('Firebase config:', firebaseConfig);
+            
+            // Initialize Firebase
+            firebase.initializeApp(firebaseConfig);
+            console.log('Firebase initialized successfully');
+          } else {
+            console.log('Firebase already initialized');
+          }
+        } else {
+          console.error('Firebase is not defined');
+          document.getElementById('error-message').textContent = 'Firebase SDK not loaded';
+          document.getElementById('error-message').style.display = 'block';
+        }
+      } catch (error) {
+        console.error('Error initializing Firebase:', error);
+        document.getElementById('error-message').textContent = 'Error: ' + error.message;
+        document.getElementById('error-message').style.display = 'block';
+      }
+    });
+  </script>
 </head>
 <body>
-  <noscript>You need to enable JavaScript to run this app.</noscript>
-  <div id="root"></div>
+  <div class="container">
+    <div class="header">
+      <div class="logo">MailAid</div>
+    </div>
+    
+    <div id="error-message"></div>
+    
+    <div id="login-section">
+      <h3>Sign in to MailAid</h3>
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input type="email" id="email" placeholder="Enter your email">
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="Enter your password">
+      </div>
+      <button id="login-button">Sign in</button>
+      <div id="register-link">Don't have an account? Register</div>
+    </div>
+    
+    <div id="user-section">
+      <div class="user-info">
+        <div id="user-avatar"></div>
+        <div class="user-details">
+          <div id="user-name">User Name</div>
+          <div id="user-email">user@example.com</div>
+        </div>
+        <button id="logout-button">Sign out</button>
+      </div>
+    </div>
+    
+    <div id="email-section">
+      <h3>Recent Emails</h3>
+      <div id="email-list"></div>
+    </div>
+  </div>
+  
+  <script src="popup.js"></script>
 </body>
 </html>

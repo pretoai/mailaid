@@ -1,166 +1,74 @@
-// Background script for the Chrome extension
-// Use importScripts to load Firebase from local files
-try {
-  importScripts(
-    'firebase/firebase-app-compat.js',
-    'firebase/firebase-auth-compat.js'
-  );
+// Background script for MailAid extension
+// This script runs as a service worker in Manifest V3
 
-  // Firebase configuration
-  const firebaseConfig = {
-    apiKey: "AIzaSyAbZKdHpAkJpwtXkpMRNAT9q7b2ZrfeHx8",
-    authDomain: "mailaid-ce.firebaseapp.com",
-    projectId: "mailaid-ce",
-    storageBucket: "mailaid-ce.firebasestorage.app",
-    messagingSenderId: "125931654308",
-    appId: "1:125931654308:web:081a5f8a9d88c9a8552a31",
-    measurementId: "G-RFCZ75T3NT"
-  };
+// Log that the service worker has started
+console.log('MailAid background service worker started');
 
-  // Initialize Firebase
-  firebase.initializeApp(firebaseConfig);
-  console.log('Firebase initialized successfully');
+// We don't initialize Firebase in the background script anymore
+// since we're loading it directly in the popup
 
-  // Set up auth state listener
-  firebase.auth().onAuthStateChanged((user) => {
-    if (user) {
-      // User is signed in
-      chrome.storage.local.set({
-        userInfo: {
-          uid: user.uid,
-          email: user.email,
-          displayName: user.displayName,
-          photoURL: user.photoURL
-        },
-        isAuthenticated: true
-      });
-      console.log('User signed in:', user.email);
-    } else {
-      // User is signed out
-      chrome.storage.local.remove(['userInfo', 'isAuthenticated']);
-      console.log('User signed out');
+// Listen for installation
+chrome.runtime.onInstalled.addListener(() => {
+  console.log('MailAid extension installed');
+  
+  // Set up alarm for periodic checks (every 15 minutes)
+  // Only create the alarm when the extension is installed
+  if (chrome.alarms) {
+    chrome.alarms.create('checkEmails', { periodInMinutes: 15 });
+    console.log('Created alarm for checking emails');
+  } else {
+    console.error('chrome.alarms API is not available');
+  }
+});
+
+// Listen for alarms - only if the API is available
+if (chrome.alarms) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === 'checkEmails') {
+      checkForNewEmails();
     }
   });
+}
 
-  // Handle messages from content script or popup
-  chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === 'authenticate') {
-      // Create a Google Auth Provider
-      const provider = new firebase.auth.GoogleAuthProvider();
-      provider.addScope('https://www.googleapis.com/auth/userinfo.email');
-      provider.addScope('https://www.googleapis.com/auth/userinfo.profile');
+// Function to check for new emails
+function checkForNewEmails() {
+  console.log('Checking for new emails...');
+  
+  // Get user info from storage
+  chrome.storage.local.get(['userInfo', 'isAuthenticated'], (data) => {
+    if (!data.isAuthenticated || !data.userInfo || !data.userInfo.token) {
+      console.log('User not authenticated, skipping email check');
+      return;
+    }
+    
+    // Here you would implement the logic to check for new emails
+    // and potentially show notifications
+    // This is just a placeholder
+    console.log('User is authenticated, would check for emails here');
+  });
+}
+
+// Listen for messages from popup or content scripts
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  console.log('Background received message:', message);
+  
+  // Handle different message actions
+  switch (message.action) {
+    case 'checkAuthState':
+      // This is now handled directly in the popup
+      sendResponse({ success: true, message: 'Auth state should be checked in popup' });
+      break;
       
-      // Use redirect instead of popup for more reliable auth in extensions
-      firebase.auth().signInWithRedirect(provider)
-        .then(() => {
-          // This won't be called immediately as it redirects
-          console.log('Redirect initiated');
-        })
-        .catch((error) => {
-          console.error('Firebase auth redirect error:', error);
-          sendResponse({ 
-            success: false, 
-            error: error.message 
-          });
-        });
-      
-      // Get redirect result when returning from auth
-      firebase.auth().getRedirectResult()
-        .then((result) => {
-          if (result.user) {
-            const user = result.user;
-            console.log('Firebase auth successful:', user.email);
-            sendResponse({ 
-              success: true, 
-              userInfo: {
-                uid: user.uid,
-                email: user.email,
-                displayName: user.displayName,
-                photoURL: user.photoURL
-              }
-            });
-          }
-        })
-        .catch((error) => {
-          console.error('Firebase redirect result error:', error);
-          sendResponse({ 
-            success: false, 
-            error: error.message 
-          });
-        });
-
-      // Return true to indicate we will send response asynchronously
-      return true;
-    }
-
-    if (request.action === 'checkAuthState') {
-      // Check if user is already signed in
-      const user = firebase.auth().currentUser;
-      if (user) {
-        sendResponse({ 
-          success: true, 
-          isAuthenticated: true,
-          userInfo: {
-            uid: user.uid,
-            email: user.email,
-            displayName: user.displayName,
-            photoURL: user.photoURL
-          }
-        });
-      } else {
-        sendResponse({ 
-          success: true, 
-          isAuthenticated: false 
-        });
-      }
-      return true;
-    }
-
-    if (request.action === 'signOut') {
-      firebase.auth().signOut()
-        .then(() => {
-          console.log('Sign out successful');
-          sendResponse({ success: true });
-        })
-        .catch((error) => {
-          console.error('Sign out error:', error);
-          sendResponse({ 
-            success: false, 
-            error: error.message 
-          });
-        });
-
-      // Return true to indicate we will send response asynchronously
-      return true;
-    }
-  });
-
-  // Check for redirect result when service worker starts
-  firebase.auth().getRedirectResult()
-    .then((result) => {
-      if (result.user) {
-        console.log('Redirect result received on startup:', result.user.email);
-      }
-    })
-    .catch((error) => {
-      console.error('Redirect result error on startup:', error);
-    });
-
-  // Handle installation
-  chrome.runtime.onInstalled.addListener((details) => {
-    if (details.reason === 'install') {
-      // Set default settings
-      chrome.storage.local.set({
-        settings: {
-          enableNotifications: true,
-          autoSync: true,
-          theme: 'light'
-        }
+    case 'refreshToken':
+      // We can't refresh the token in the background script anymore
+      // since Firebase is only initialized in the popup
+      sendResponse({ 
+        success: false, 
+        error: 'Token refresh must be done in the popup' 
       });
-      console.log('Extension installed');
-    }
-  });
-
-} catch (error) {
-  console.error('Error initializing background script:', error);
-} 
+      break;
+      
+    default:
+      sendResponse({ success: false, error: 'Unknown action' });
+  }
+}); 
